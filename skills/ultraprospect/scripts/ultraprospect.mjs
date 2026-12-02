@@ -11835,7 +11835,7 @@ function readBody(req) {
 }
 
 // src/version.ts
-var VERSION = "3.18.4";
+var VERSION = "3.18.5";
 
 // src/engine.ts
 function brandEngine() {
