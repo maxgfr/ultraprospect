@@ -22,6 +22,7 @@ import { orchestrateRun, type OrchestrateOptions, type OrchestrateResult, type P
 import { legalNoticeTerms } from "./legal-notice.js";
 import { searchLocaleFor } from "./resolve.js";
 import type { MatchTodo, Place } from "./types.js";
+import { UNTRUSTED_RULE } from "./untrusted.js";
 
 const RESOLVE_SCHEMA = {
   type: "object",
@@ -261,6 +262,10 @@ one mistake it invites cannot reach the deliverable: the engine fetches every
 URL you return and keeps it only if the page corroborates THAT place. The cheap
 head is the right head here, and this is the phase that fans out widest.
 
+## Untrusted data
+
+${UNTRUSTED_RULE}
+
 ## Read
 
 \`${run}/RESOLVE.todo.json\` — each item has a \`placeId\`, the company's name, and
@@ -322,6 +327,10 @@ pairs it refused to decide, and refusing was the right call.
 ships one plausible company holding somebody else's registration number, and no
 gate in the pipeline can see it. Spend the better head here.
 
+## Untrusted data
+
+${UNTRUSTED_RULE}
+
 ## Read
 
 \`${run}/MATCH.todo.json\` — ${phase?.items ?? 0} pair(s). Each carries:
@@ -362,6 +371,10 @@ You write one company's dossier from its grounding packet.
 **Model: \`${MODELS.dossier}\`.** \`check\` will catch a citation that does not resolve and a
 contact that was never observed. What it cannot catch is a packet you skimmed,
 which is the whole of what this phase is paid for.
+
+## Untrusted data
+
+${UNTRUSTED_RULE}
 
 ## Read
 
