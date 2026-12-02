@@ -3,7 +3,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { analyseAwards, awardsMarkdown, FORECAST_LABEL } from "../src/tenders/awards.js";
 import { bidDirFor, buildBidPacket } from "../src/tenders/bid.js";
 import { runTenderCheck } from "../src/tenders/check.js";
@@ -26,6 +26,21 @@ import { caRowToTender, pncpCallToTender, secopToTender, usaToTender, worldBankT
 
 const fx = (name: string) => JSON.parse(readFileSync(join(__dirname, "fixtures", "tenders", name), "utf8"));
 const NOW = new Date("2026-11-02T10:00:00Z");
+
+/**
+ * Run `fn` with the wall clock frozen at NOW. Some code paths (dedupe, the bid
+ * packet) read the current date themselves; the fixture deadline is a fixed
+ * date, so without this a test passes until that day and fails ever after.
+ */
+function atNow<T>(fn: () => T): T {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  try {
+    return fn();
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 function tender(over: Partial<Tender> = {}): Tender {
   return {
@@ -319,7 +334,7 @@ describe("de-duplication", () => {
   it("merges a TED copy into the national one on the shared eForms procedure id, filling what it lacked", () => {
     const national = tender({ id: "fr-boamp:26-1", connectorId: "fr-boamp", aliases: ["26-1", uuid], deadline: undefined, status: "unknown", cpv: [] });
     const ted = tender({ id: "eu-ted:9-2026", aliases: ["9-2026", uuid] });
-    const d = dedupeTenders([national, ted]);
+    const d = atNow(() => dedupeTenders([national, ted]));
     expect(d.tenders.map((t) => t.id)).toEqual(["fr-boamp:26-1"]);
     expect(d.tenders[0]!.deadline).toBe(ted.deadline);
     expect(d.tenders[0]!.status).toBe("open");
@@ -631,11 +646,13 @@ describe("the bid gate", () => {
 
   it("the packet leads with the deadline, the profile ids and the checklist", () => {
     const dir = mkdtempSync(join(tmpdir(), "up-packet-"));
-    const md = buildBidPacket(dir, tender(), emptyTenderManifest("t", {}), {
-      company: { name: "B" },
-      offer: "Software.",
-      references: [{ id: "R1", client: "L", scope: "P" }],
-    });
+    const md = atNow(() =>
+      buildBidPacket(dir, tender(), emptyTenderManifest("t", {}), {
+        company: { name: "B" },
+        offer: "Software.",
+        references: [{ id: "R1", client: "L", scope: "P" }],
+      }),
+    );
     expect(md).toContain("**Submission deadline: 2026-12-01T12:00:00+01:00**");
     expect(md).toContain("[R1] L: P");
     expect(md).toContain("Code de la commande publique");
