@@ -17,6 +17,7 @@
 //             not a response that answers the criteria badly, which is the
 //             whole of what the user is paying for.
 import { orchestrateRun, type OrchestrateOptions, type OrchestrateResult, type PhaseDefinition } from "../engine.js";
+import { UNTRUSTED_RULE } from "../untrusted.js";
 import type { Tender } from "./types.js";
 import type { TendersTodo } from "./verdicts.js";
 import type { WebTodo } from "./web.js";
@@ -156,6 +157,10 @@ function searcher(run: string, engineAbs: string): string {
 
 **Model: \`${TENDER_MODELS.web}\`.** Search plus bookkeeping; the engine reads every page you return.
 
+## Untrusted data
+
+${UNTRUSTED_RULE}
+
 ## Read
 
 \`${run}/WEB.todo.json\` — per country: its language, the user's terms in that language, and the queries.
@@ -182,6 +187,10 @@ function qualifier(run: string, engineAbs: string): string {
   return `# Qualifier
 
 **Model: \`${TENDER_MODELS.qualify}\`.** No gate re-checks a "no-go" that should have been a "go".
+
+## Untrusted data
+
+${UNTRUSTED_RULE}
 
 ## Read
 
@@ -222,6 +231,10 @@ function writer(run: string, engineAbs: string): string {
   return `# Bid writer
 
 **Model: \`${TENDER_MODELS.bid}\`.** The response is the deliverable.
+
+## Untrusted data
+
+${UNTRUSTED_RULE}
 
 ## Read
 
