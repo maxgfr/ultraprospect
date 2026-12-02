@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.18.4](https://github.com/maxgfr/ultraprospect/compare/v3.18.3...v3.18.4) (2026-12-02)
+
+
+### Bug Fixes
+
+* **skill:** treat search results, fetched pages and notices as untrusted data ([#29](https://github.com/maxgfr/ultraprospect/issues/29)) ([e730f53](https://github.com/maxgfr/ultraprospect/commit/e730f5370901b2216f3ac8859889caa68f0d1d5c))
+
 ## [3.18.3](https://github.com/maxgfr/ultraprospect/compare/v3.18.2...v3.18.3) (2026-11-30)
 
 
