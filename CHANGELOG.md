@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.18.7](https://github.com/maxgfr/ultraprospect/compare/v3.18.6...v3.18.7) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ingest:** discover Companies House snapshot from official index ([3cc74b3](https://github.com/maxgfr/ultraprospect/commit/3cc74b3d49076b3e705f535dfd61aceb38ed4749))
+
 ## [3.18.6](https://github.com/maxgfr/ultraprospect/compare/v3.18.5...v3.18.6) (2026-12-04)
 
 
