@@ -112,6 +112,8 @@ export interface SnapshotSource {
    * the previous one is the right answer during it.
    */
   urls(now: Date): string[];
+  /** Optional authoritative listing for sources whose file names change. */
+  discoverUrls?(now: Date): Promise<string[]>;
   /** The attribution that must travel with any record from this snapshot. */
   licence: string;
   /** The data's own vintage, where the export has one. A per-record `asOf` wins. */
@@ -135,6 +137,12 @@ export interface SnapshotSource {
   approxDiskBytes?: number;
   /** Map one row — a parsed JSON object, or a CSV record keyed by column name. */
   parse(row: any): SnapshotRow | undefined;
+}
+
+/** Prefer currently advertised files, retaining deterministic fallback candidates. */
+export async function snapshotUrls(source: SnapshotSource, now = new Date()): Promise<string[]> {
+  const discovered = (await source.discoverUrls?.(now).catch(() => [])) ?? [];
+  return [...new Set([...discovered, ...source.urls(now)])];
 }
 
 export interface SnapshotMeta {
@@ -583,7 +591,7 @@ async function ingestLocked(connectorId: string, source: SnapshotSource, opts: I
     let got: { url: string; lastModified?: string } | undefined;
     // The candidate list is tried in order, and a 404 on the first is EXPECTED for
     // a monthly product in the first week of a month rather than a failure.
-    for (const url of source.urls(new Date())) {
+    for (const url of await snapshotUrls(source)) {
       // A download that fails MIDWAY rejects rather than answering !ok. Uncaught,
       // it escaped this loop: the next candidate — the previous month's file,
       // which is the right answer in the first week of one — was never tried.
@@ -861,7 +869,7 @@ export async function snapshotFreshness(
   const meta = snapshotMeta(connectorId);
   if (!meta) return { connectorId, behind: false, detail: "not ingested" };
 
-  for (const url of source.urls(new Date())) {
+  for (const url of await snapshotUrls(source)) {
     const res = await fetch(url, { method: "HEAD", headers: { "user-agent": politeUa() } }).catch(() => undefined);
     if (!res?.ok) continue;
     const upstream = res.headers.get("last-modified") ?? undefined;

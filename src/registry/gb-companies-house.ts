@@ -5,7 +5,7 @@
 //
 // TWO ROUTES, AND THE KEYLESS ONE IS THE PRIMARY.
 //
-//   * THE FREE COMPANY DATA PRODUCT. A monthly snapshot of every live company on
+//   * THE FREE COMPANY DATA PRODUCT. A regularly updated snapshot of every live company on
 //     the register — 470 MB of zipped CSV at download.companieshouse.gov.uk, no
 //     key, no registration, Open Government Licence v3.0. `ingest --country gb`
 //     fetches and indexes it once; after that `sweep`, `lookup` and `verifyId`
@@ -29,10 +29,10 @@
 // address from here: it is very often the company's accountant rather than its
 // premises. That is why the postcode is never used to NARROW a lookup, and why a
 // swept record's address never overwrites what a mapper saw at the door.
-import { awaitHostSlot, backOffHost, httpJson } from "../engine.js";
+import { awaitHostSlot, backOffHost, httpJson, readCapped } from "../engine.js";
 import { naceSection } from "../classification/nace.js";
 import { politeUa } from "../net.js";
-import { hasSnapshot, partialIngestNote, snapshotByLocality, snapshotById, snapshotMeta, type SnapshotSource } from "../snapshot.js";
+import { hasSnapshot, partialIngestNote, snapshotByLocality, snapshotById, snapshotMeta, snapshotUrls, type SnapshotSource } from "../snapshot.js";
 import { nameSimilarity, normalizeName, shortLabel } from "../util.js";
 import type { GeoTarget, PostalAddress } from "../types.js";
 import { registerAnswer } from "./upstream.js";
@@ -191,7 +191,7 @@ const SNAPSHOT_BASE = "https://download.companieshouse.gov.uk";
 /**
  * The URL of a month's snapshot, `back` months before `now`.
  *
- * The file is always dated the 1st, and Companies House publishes it "within 5
+ * Historically the file was dated the 1st, and Companies House publishes it "within 5
  * working days of the previous month end" — so on the 3rd of a month the current
  * file does not exist yet and the previous one is the correct answer. Hence a
  * candidate list rather than a single URL: `ingest` walks it and takes the first
@@ -201,6 +201,36 @@ function snapshotUrl(now: Date, back: number): string {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
   const month = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
   return `${SNAPSHOT_BASE}/BasicCompanyDataAsOneFile-${month}.zip`;
+}
+
+/** The official index now advertises daily-dated files (not necessarily day 01).
+ * Accept only the exact single-file ZIP on the Companies House origin.
+ */
+export function companySnapshotLinks(html: string): string[] {
+  const names = new Set<string>();
+  for (const m of html.matchAll(
+    /\bhref\s*=\s*["']((?:https:\/\/download\.companieshouse\.gov\.uk\/|\/|\.\/)?BasicCompanyDataAsOneFile-\d{4}-\d{2}-\d{2}\.zip)["']/gi,
+  )) {
+    const file = m[1]?.split("/").at(-1);
+    if (file) names.add(file);
+  }
+  return [...names]
+    .sort()
+    .reverse()
+    .map((file) => `${SNAPSHOT_BASE}/${file}`);
+}
+
+async function discoverCompanySnapshots(): Promise<string[]> {
+  const res = await fetch(`${SNAPSHOT_BASE}/en_output.html`, {
+    headers: { "user-agent": politeUa() },
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined);
+    return [];
+  }
+  return companySnapshotLinks(await readCapped(res, 512_000));
 }
 
 /**
@@ -226,6 +256,7 @@ export const companiesHouseSnapshot: SnapshotSource = {
   // Three candidates: this month, and the two before it. Two is enough for the
   // publication lag; the third covers a month the product was late.
   urls: (now) => [0, 1, 2].map((back) => snapshotUrl(now, back)),
+  discoverUrls: discoverCompanySnapshots,
   licence: "UK company data: Companies House, Open Government Licence v3.0",
   approxBytes: 493_000_000,
   // MEASURED on a full ingest: 5 695 465 records, 4138 MB. The first estimate here
@@ -297,7 +328,7 @@ function passesFilters(rec: RegistryRecord, filters: RegistryFilters): boolean {
 export const gbCompaniesHouse: RegistryConnector = {
   id: CONNECTOR_ID,
   countries: ["gb"],
-  label: "United Kingdom — Companies House (keyless monthly snapshot; a free key adds a live API)",
+  label: "United Kingdom — Companies House (keyless bulk snapshot; a free key adds a live API)",
   licence: "UK company data: Companies House, Open Government Licence v3.0",
   activityScheme: "nace",
   activityPrefix: "sic-uk",
@@ -327,7 +358,7 @@ export const gbCompaniesHouse: RegistryConnector = {
     return {
       available: false,
       reason: "no Companies House snapshot has been ingested and no key was supplied",
-      how: "run `ultraprospect ingest --country gb` for the keyless monthly snapshot (470 MB, no registration), or supply a key for the live API",
+      how: "run `ultraprospect ingest --country gb` for the keyless bulk snapshot (470 MB, no registration), or supply a key for the live API",
     };
   },
 
@@ -379,7 +410,7 @@ export const gbCompaniesHouse: RegistryConnector = {
         // Both halves of the truth, in the order a reader needs them.
         reason: truncated
           ? `enumerated from the ${meta.lastModified ? `${meta.lastModified.slice(0, 16)} ` : ""}Companies House snapshot by POST TOWN "${town}", and stopped at --max-results ${max}. A post town is not a bounding box, so this lane's shape does not coincide with the OSM lane's.`
-          : `enumerated from the Companies House monthly snapshot by POST TOWN "${town}" — every company the register files there. A post town is not a bounding box, so this lane's shape does not coincide with the OSM lane's, and a company registered at an accountant's address in another town is absent from it.`,
+          : `enumerated from the Companies House bulk snapshot by POST TOWN "${town}" — every company the register files there. A post town is not a bounding box, so this lane's shape does not coincide with the OSM lane's, and a company registered at an accountant's address in another town is absent from it.`,
       },
     };
     // A snapshot indexed with --limit is a sample of the register, and a sweep
@@ -519,7 +550,7 @@ export const gbCompaniesHouse: RegistryConnector = {
     // The candidate list is walked exactly as `ingest` walks it, so this fails
     // only when EVERY candidate is gone rather than when the current month is
     // merely not published yet.
-    const candidates = companiesHouseSnapshot.urls(new Date());
+    const candidates = await snapshotUrls(companiesHouseSnapshot);
     let served: { url: string; length: number } | undefined;
     for (const url of candidates) {
       const res = await fetch(url, { method: "HEAD", headers: { "user-agent": politeUa() } }).catch(() => undefined);
@@ -529,11 +560,11 @@ export const gbCompaniesHouse: RegistryConnector = {
       }
     }
     checks.push({
-      name: "the Free Company Data Product is still published under a dated monthly URL",
+      name: "the Free Company Data Product is still published under a dated snapshot URL",
       ok: Boolean(served),
       detail: served
         ? `${served.url} (${Math.round(served.length / 1e6)} MB)`
-        : `none of ${candidates.length} candidate months answered — the naming or the cadence changed`,
+        : `none of ${candidates.length} candidate URLs answered — the naming or the cadence changed`,
     });
     if (served && served.length > 0) {
       // A snapshot that suddenly halves is a different product, not a smaller

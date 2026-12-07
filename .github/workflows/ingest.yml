@@ -36,13 +36,9 @@ on:
     # nothing else in this repository fires then — engine-repin is daily at 06:09,
     # the canary is Mondays at 06:00.
     #
-    # A weekly cadence means some runs land in the first days of a month, when
-    # Companies House has not yet published the current file — it publishes "within
-    # 5 working days of the previous month end". That is deliberate now rather than
-    # avoided: `companiesHouseSnapshot.urls` offers three candidates (this month and
-    # the two before it) and `ingest` takes the first that answers, so those runs
-    # exercise the fallback path and the rest exercise the primary one. Both get
-    # tested every month instead of one of them never being tested at all.
+    # Companies House now advertises snapshot dates on its official download page.
+    # The ingest discovers the current single-file ZIP and keeps the old monthly
+    # candidates as a fallback, without assuming it must be dated the first.
     - cron: "0 4 * * 0"
   workflow_dispatch:
     inputs:
@@ -219,8 +215,8 @@ jobs:
           NUM=$(gh issue list --state open --label "$LABEL" --search "${{ matrix.country }} in:title" --limit 1 --json number --jq '.[0].number // empty')
           BODY=$(printf '%s\n\n%s\n\n%s\n' \
             "The weekly real ingest failed: ${RUN}" \
-            "This is not a transient upstream outage — the canary checks for those separately. It means downloading and indexing the current file no longer produces a usable index, so \`ingest --country ${{ matrix.country }}\` is broken for everyone until the connector is updated." \
-            "Most likely: a renamed column, a changed separator, a BOM added or removed, or rows that stopped carrying the identifier the connector indexes by.")
+            "Downloading and indexing the current file did not produce a usable index, so \`ingest --country ${{ matrix.country }}\` is broken for everyone until the connector is updated." \
+            "Inspect whether the upstream download URL changed or is unavailable, or whether the file format or parser changed.")
           if [ -n "$NUM" ]; then gh issue comment "$NUM" --body "$BODY"; else gh issue create --title "$TITLE" --label "$LABEL" --body "$BODY"; fi
 
       - name: Close the issue once the ingest works again

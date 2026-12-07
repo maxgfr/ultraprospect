@@ -8,8 +8,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { companySnapshotLinks, companiesHouseSnapshot } from "../src/registry/gb-companies-house.js";
 import { offeneRegisterSnapshot } from "../src/registry/de-offeneregister.js";
-import { forgetSnapshot, ingestSnapshot, snapshotMeta, type SnapshotSource } from "../src/snapshot.js";
+import { forgetSnapshot, ingestSnapshot, snapshotMeta, snapshotUrls, type SnapshotSource } from "../src/snapshot.js";
 
 const FIXTURE = readFileSync(join(import.meta.dirname, "fixtures", "snapshot", "offeneregister-sample.jsonl.bz2"));
 const CONNECTOR = "ingest-probe";
@@ -120,5 +121,27 @@ describe("ingest — two at once", () => {
     await expect(ingestSnapshot(CONNECTOR, offeneRegisterSnapshot, { fromFile })).rejects.toThrow(/already running/);
     // Somebody else's lock is left where it is.
     expect(existsSync(lockPath())).toBe(true);
+  });
+});
+
+describe("Companies House snapshot discovery", () => {
+  const base = "https://download.companieshouse.gov.uk";
+  const current = `${base}/BasicCompanyDataAsOneFile-2026-12-06.zip`;
+  it("uses the advertised single-file snapshot, not part files or another host", () => {
+    const html = `<a href="BasicCompanyDataAsOneFile-2026-12-06.zip">full</a>
+      <a href="/BasicCompanyDataAsOneFile-2026-12-05.zip">older</a>
+      <a href="BasicCompanyData-2026-12-06-part1_7.zip">part</a>
+      <a href="https://example.invalid/BasicCompanyDataAsOneFile-2026-12-07.zip">other</a>`;
+    expect(companySnapshotLinks(html)).toEqual([current, `${base}/BasicCompanyDataAsOneFile-2026-12-05.zip`]);
+  });
+  it("prefers discovery and falls back to the old dates if the index is unavailable", async () => {
+    const now = new Date("2026-12-07T00:00:00Z");
+    global.fetch = (async (input) => {
+      expect(String(input)).toBe(`${base}/en_output.html`);
+      return new Response('<a href="/BasicCompanyDataAsOneFile-2026-12-06.zip">full</a>');
+    }) as typeof fetch;
+    expect((await snapshotUrls(companiesHouseSnapshot, now))[0]).toBe(current);
+    global.fetch = (async () => new Response(null, { status: 503 })) as typeof fetch;
+    expect(await snapshotUrls(companiesHouseSnapshot, now)).toEqual(companiesHouseSnapshot.urls(now));
   });
 });

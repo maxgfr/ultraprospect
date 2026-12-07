@@ -9123,6 +9123,9 @@ function networkFailure(e) {
   if (!detail2) return typeof err?.message === "string" ? err.message : String(e);
   return code && !detail2.includes(code) ? `${code}: ${detail2}` : detail2;
 }
+async function readCapped(res, max) {
+  return (await readCappedBytes(res, max)).toString("utf8");
+}
 async function readCappedBytes(res, max) {
   const reader = res.body?.getReader?.();
   if (!reader) return Buffer.from(await res.arrayBuffer()).subarray(0, max);
@@ -15862,6 +15865,10 @@ async function readZipMember(path, entry, maxBytes) {
 // src/snapshot.ts
 var BUCKETS = 256;
 var LAYOUT_VERSION = 2;
+async function snapshotUrls(source2, now = /* @__PURE__ */ new Date()) {
+  const discovered = await source2.discoverUrls?.(now).catch(() => []) ?? [];
+  return [.../* @__PURE__ */ new Set([...discovered, ...source2.urls(now)])];
+}
 function partialIngestNote(meta) {
   if (meta?.limited === void 0) return void 0;
   return `PARTIAL INGEST: this snapshot was indexed with --limit ${meta.limited}, so it holds the first ${meta.rows} records of the export and not the register. Re-run \`ingest\` without --limit before reading anything as complete.`;
@@ -16119,7 +16126,7 @@ async function ingestLocked(connectorId, source2, opts) {
     );
     const failures = [];
     let got;
-    for (const url of source2.urls(/* @__PURE__ */ new Date())) {
+    for (const url of await snapshotUrls(source2)) {
       let res;
       try {
         res = await downloadTo(url, download);
@@ -16303,7 +16310,7 @@ async function snapshotById(connectorId, id, limit = 20) {
 async function snapshotFreshness(connectorId, source2) {
   const meta = snapshotMeta(connectorId);
   if (!meta) return { connectorId, behind: false, detail: "not ingested" };
-  for (const url of source2.urls(/* @__PURE__ */ new Date())) {
+  for (const url of await snapshotUrls(source2)) {
     const res = await fetch(url, { method: "HEAD", headers: { "user-agent": politeUa() } }).catch(() => void 0);
     if (!res?.ok) continue;
     const upstream = res.headers.get("last-modified") ?? void 0;
@@ -16839,6 +16846,28 @@ function snapshotUrl(now, back) {
   const month = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
   return `${SNAPSHOT_BASE}/BasicCompanyDataAsOneFile-${month}.zip`;
 }
+function companySnapshotLinks(html) {
+  const names = /* @__PURE__ */ new Set();
+  for (const m of html.matchAll(
+    /\bhref\s*=\s*["']((?:https:\/\/download\.companieshouse\.gov\.uk\/|\/|\.\/)?BasicCompanyDataAsOneFile-\d{4}-\d{2}-\d{2}\.zip)["']/gi
+  )) {
+    const file = m[1]?.split("/").at(-1);
+    if (file) names.add(file);
+  }
+  return [...names].sort().reverse().map((file) => `${SNAPSHOT_BASE}/${file}`);
+}
+async function discoverCompanySnapshots() {
+  const res = await fetch(`${SNAPSHOT_BASE}/en_output.html`, {
+    headers: { "user-agent": politeUa() },
+    redirect: "error",
+    signal: AbortSignal.timeout(1e4)
+  });
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => void 0);
+    return [];
+  }
+  return companySnapshotLinks(await readCapped(res, 512e3));
+}
 function sicOf(text3) {
   return sectionOfSic(text3?.trim().match(/^(\d{4,5})/)?.[1]);
 }
@@ -16852,6 +16881,7 @@ var companiesHouseSnapshot = {
   // Three candidates: this month, and the two before it. Two is enough for the
   // publication lag; the third covers a month the product was late.
   urls: (now) => [0, 1, 2].map((back) => snapshotUrl(now, back)),
+  discoverUrls: discoverCompanySnapshots,
   licence: "UK company data: Companies House, Open Government Licence v3.0",
   approxBytes: 493e6,
   // MEASURED on a full ingest: 5 695 465 records, 4138 MB. The first estimate here
@@ -16913,7 +16943,7 @@ function passesFilters2(rec, filters) {
 var gbCompaniesHouse = {
   id: CONNECTOR_ID7,
   countries: ["gb"],
-  label: "United Kingdom \u2014 Companies House (keyless monthly snapshot; a free key adds a live API)",
+  label: "United Kingdom \u2014 Companies House (keyless bulk snapshot; a free key adds a live API)",
   licence: "UK company data: Companies House, Open Government Licence v3.0",
   activityScheme: "nace",
   activityPrefix: "sic-uk",
@@ -16938,7 +16968,7 @@ var gbCompaniesHouse = {
     return {
       available: false,
       reason: "no Companies House snapshot has been ingested and no key was supplied",
-      how: "run `ultraprospect ingest --country gb` for the keyless monthly snapshot (470 MB, no registration), or supply a key for the live API"
+      how: "run `ultraprospect ingest --country gb` for the keyless bulk snapshot (470 MB, no registration), or supply a key for the live API"
     };
   },
   /**
@@ -16985,7 +17015,7 @@ var gbCompaniesHouse = {
         returned: records.length,
         truncated,
         // Both halves of the truth, in the order a reader needs them.
-        reason: truncated ? `enumerated from the ${meta.lastModified ? `${meta.lastModified.slice(0, 16)} ` : ""}Companies House snapshot by POST TOWN "${town}", and stopped at --max-results ${max}. A post town is not a bounding box, so this lane's shape does not coincide with the OSM lane's.` : `enumerated from the Companies House monthly snapshot by POST TOWN "${town}" \u2014 every company the register files there. A post town is not a bounding box, so this lane's shape does not coincide with the OSM lane's, and a company registered at an accountant's address in another town is absent from it.`
+        reason: truncated ? `enumerated from the ${meta.lastModified ? `${meta.lastModified.slice(0, 16)} ` : ""}Companies House snapshot by POST TOWN "${town}", and stopped at --max-results ${max}. A post town is not a bounding box, so this lane's shape does not coincide with the OSM lane's.` : `enumerated from the Companies House bulk snapshot by POST TOWN "${town}" \u2014 every company the register files there. A post town is not a bounding box, so this lane's shape does not coincide with the OSM lane's, and a company registered at an accountant's address in another town is absent from it.`
       }
     };
     const partial = partialIngestNote(meta);
@@ -17064,7 +17094,7 @@ var gbCompaniesHouse = {
   },
   async canary(ctx) {
     const checks = [];
-    const candidates2 = companiesHouseSnapshot.urls(/* @__PURE__ */ new Date());
+    const candidates2 = await snapshotUrls(companiesHouseSnapshot);
     let served;
     for (const url of candidates2) {
       const res2 = await fetch(url, { method: "HEAD", headers: { "user-agent": politeUa() } }).catch(() => void 0);
@@ -17074,9 +17104,9 @@ var gbCompaniesHouse = {
       }
     }
     checks.push({
-      name: "the Free Company Data Product is still published under a dated monthly URL",
+      name: "the Free Company Data Product is still published under a dated snapshot URL",
       ok: Boolean(served),
-      detail: served ? `${served.url} (${Math.round(served.length / 1e6)} MB)` : `none of ${candidates2.length} candidate months answered \u2014 the naming or the cadence changed`
+      detail: served ? `${served.url} (${Math.round(served.length / 1e6)} MB)` : `none of ${candidates2.length} candidate URLs answered \u2014 the naming or the cadence changed`
     });
     if (served && served.length > 0) {
       checks.push({
