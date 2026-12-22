@@ -7,9 +7,9 @@
 //   refused      401 or 403: the access policy changed, or this address is blocked
 //   unreachable  no answer: a timeout, a refused connection, 408, 425, 429, 5xx
 //
-// Reporting all three as drift opened an issue seven weeks running, for seven
-// different non-reasons. Reporting none of them kept the run green while the UK
-// register really had moved. So the last two are held back, not hidden: they are
+// Reporting all three as drift commented one issue seven weeks running, and one
+// of those runs held a real drift: nobody could tell which. Reporting none of
+// them kept that run green while the UK register had moved. So the last two are held back, not hidden: they are
 // printed every time and turn red once they have lasted.
 
 /** Consecutive runs a source may go without answering before it is a finding. The schedule is weekly. */
