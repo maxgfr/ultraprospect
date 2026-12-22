@@ -35,6 +35,7 @@ import {
   writeArtifact,
 } from "./engine.js";
 import { brandEngine } from "./engine.js";
+import { helpFor } from "./command-help.js";
 import { runDoctor } from "./doctor.js";
 import { resolveWhere } from "./geocode.js";
 import { runScan, writeScan } from "./scan.js";
@@ -210,14 +211,13 @@ export const BOOL_FLAGS = [
   "stdout",
   "documents",
   "template",
-  "help",
-  "version",
 ] as const;
 
 export const HELP = `ultraprospect ${VERSION} — turn a place into a qualified prospect list
 
 USAGE
   ultraprospect <command> [options]
+  ultraprospect <command> --help     One command only.
 
 COMMANDS
   where <query>          Resolve a place name to a search area. Refuses to guess when ambiguous.
@@ -285,7 +285,7 @@ WEBSITE DISCOVERY (resolve)
   --queries              Print the search queries to run, one per line, and stop.
   --web-results <file>   Hits from your own web search: [{url,title,snippet,placeId?}]. "-" reads stdin.
   --engine-search        Fall back to the keyless engines: every query, pooled and rank-fused.
-  --limit <n>            Only resolve this many places.
+  --limit <n>            Only resolve this many places, from the top of the list.
   --skip <reasons>       Spend no search on rows that cannot become a prospect:
                          chain,unnamed,public,vacant. Each reads a tag a mapper
                          asserted (brand:wikidata, operator:type, a filed public
@@ -302,6 +302,7 @@ WEBSITE DISCOVERY (resolve)
 ENRICHMENT (enrich)
   --tier <1|2>           1: home + legal notice on every site. 2: a page per role + the ATS APIs.
   --only <ids>           Enrich just these place ids, comma-separated.
+  --limit <n>            Only this many sites; tier 2 takes the best scored first.
   --roles <list>         Job-title terms YOU care about, e.g. entwickler,developer,engineer.
                          Counted into matched_roles. The engine has no default: it does not
                          know which roles matter to you, and will not invent one.
@@ -312,14 +313,14 @@ ENRICHMENT (enrich)
   --terms-on <roles>     Page roles --terms may be read on. Default: careers. Widen it
                          deliberately (home,about,services) — on a legal page the same words
                          name data processors, and on a services page they name the clients.
-  --max-pages <n>        Ceiling on pages fetched per site in tier 2.
+  --max-pages <n>        Ceiling on pages fetched per site in tier 2 (default 9).
   --concurrency <n>      Sites in flight at once. Per-host pacing is separate and always on.
 
 RANKING (score)
   --icp "<text>"         Who you are looking for. Carried into the packets; never scored by the engine.
   --apply <file>         Your fit verdicts: [{id, fit, why, angle}]. "-" reads stdin.
 
-DOSSIER
+DOSSIER (dossier)
   --id <place id>        Which company's packet to print. Use --json for the list of ids.
 
 USER FEEDBACK (feedback)
@@ -360,10 +361,14 @@ DELIVERABLES (render)
   --csv-raw              Write PROSPECTS.csv and TENDERS.csv cells as they are, for a machine consumer. By default
                          a cell a spreadsheet would run as a formula (=, @, +, -) gets a leading '.
 
+DIAGNOSTICS (doctor)
+  --country <cc>         Only the registers and tender sources that serve this country.
+
 CHANGE (watch)
   --since <dir>          The earlier run to compare against.
 
 PUBLIC TENDERS (tenders, tender, bid, awards)
+  --id <notice id>       (tender, bid) Which notice, as listed in the run.
   --country <list>       ISO codes, comma-separated: fr,de,gb. "eu" is the 27 member states.
   --cpv <list>           CPV prefixes: 72 (IT services), 7222, 48000000. The EU's own vocabulary.
   --keywords <list>      Terms in the MARKET'S OWN LANGUAGE: logiciel,Software,software. The engine
@@ -415,6 +420,9 @@ ENVIRONMENT
                                Default <tmpdir>/ultraprospect. "ingest --list" reports the size.
   ULTRAPROSPECT_NO_WRITE=1     Same as --stdout.
   ULTRAPROSPECT_POLITE_DELAY_MS  Per-host delay between requests. Default 400.
+  ULTRAPROSPECT_CACHE_TTL_HOURS  How long a fetched page stays cached.
+  ULTRAPROSPECT_MAX_ATTEMPTS   Attempts per request on a passing failure, 1 to 5. Default 2.
+  ULTRAPROSPECT_UA             User-Agent for company sites. Open-data services always get this tool's own.
   ULTRAPROSPECT_COMPANIES_HOUSE_KEY  UK register key. Free, email only. Same as --companies-house-key.
 
 Data: © OpenStreetMap contributors (ODbL). Register attributions travel per run —
@@ -1399,7 +1407,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   brandEngine();
   const parsed = parseArgs(argv, SPEC);
   if (parsed.kind === "help") {
-    out(HELP);
+    out(helpFor(HELP, parsed.command));
     return EXIT_OK;
   }
   if (parsed.kind === "version") {
