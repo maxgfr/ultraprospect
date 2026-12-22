@@ -32,6 +32,7 @@ import { extractLegalIds, legalIdCoverage } from "./legal-notice.js";
 import { join } from "node:path";
 import { readJsonSafe } from "./engine.js";
 import { buildMatchTodo } from "./match.js";
+import { settleOptedOut } from "./opt-out.js";
 import { licencesFor, writeJson, writePlaces, writeRunManifest } from "./run.js";
 import { readPageText } from "./run.js";
 import { runBindsNoPeople, withoutOfficers } from "./no-people.js";
@@ -616,6 +617,8 @@ function sharesToken(place: Place, rec: RegistryRecord): boolean {
  * first change, and the drift would be silent.
  */
 export function persistConfirm(runDir: string, places: Place[], manifest: RunManifest, outcome: ConfirmOutcome): void {
+  const optedOut = settleOptedOut(runDir, manifest, places);
+  if (optedOut) outcome.notes.push(`confirm: ${optedOut} companies left out, their register record says they object to prospecting`);
   writePlaces(runDir, places);
   const held = mergeRegistryRecords(runDir, outcome.records);
   writeJson(runDir, "registry.json", held);

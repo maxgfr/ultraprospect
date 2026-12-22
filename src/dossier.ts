@@ -9,6 +9,7 @@
 //
 // A summary would be smaller and would defeat the whole design: you cannot
 // re-open a summary to check whether it said what a dossier claims it said.
+import { optOutOf } from "./opt-out.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { vocabularyOf } from "./classification/index.js";
@@ -67,6 +68,13 @@ export function factSheet(place: Place): string {
   if (addr || a.commune) l.push(`- address: ${[addr, a.codePostal, a.commune].filter(Boolean).join(", ")}`);
   if (place.category) l.push(`- category: ${place.category}`);
 
+  const optOut = optOutOf(place);
+  if (optOut === "yes") l.push("- **OBJECTS TO PROSPECTING**: the register records it. Say so first, and do not propose an approach.");
+  else
+    l.push(
+      `- objection to prospecting: ${optOut === "no" ? "none recorded in the register" : "unknown (no register said either way; do not write that there is none)"}`,
+    );
+
   if (place.registry) {
     const s = place.registry;
     const scheme = vocabularyOf(s.activityScheme);
@@ -87,8 +95,6 @@ export function factSheet(place: Place): string {
     // A record out of a bulk snapshot is a fact about its date, and the write-up
     // is generated FROM this sheet — so the date has to be visible here or the
     // date will not be in the write-up. `check` fails a dossier that omits it.
-    if (s.prospectingOptOut)
-      l.push("- **OBJECTED TO COMMERCIAL PROSPECTING** — the register records it (GDPR art. 21). Say so first; do not propose an approach.");
     if (s.asOf) {
       l.push(
         `- **AS OF ${s.asOf}** — this register record comes from a bulk open-data snapshot, not from asking the register. Write it with its date; the gate requires it.`,

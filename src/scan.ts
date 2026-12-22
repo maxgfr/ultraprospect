@@ -26,6 +26,7 @@ import { emptyManifest, licencesFor, writeJson, writePlaces, writeRunManifest } 
 import { loadFixture } from "./fixture.js";
 import { laneGateRefusal, legalFormGateRefusal, parseCategories, sizeGateRefusal } from "./category.js";
 import { naceSection } from "./classification/nace.js";
+import { OPTED_OUT_FILE, optOutReasons, splitOptedOut } from "./opt-out.js";
 import { firstText } from "./util.js";
 
 export interface ScanFilters {
@@ -72,6 +73,8 @@ export interface ScanFilters {
   fixture?: string;
   /** Keep no named individuals in the run at all. */
   noPeople?: boolean;
+  /** Keep the companies that object to prospecting, marked. They are left out by default. */
+  includeOptedOut?: boolean;
   /** Credentials for the connectors that need one, by connector id. */
   keys?: Record<string, string | undefined>;
 }
@@ -82,6 +85,8 @@ export interface ScanOptions extends ScanFilters {
 
 export interface ScanOutcome {
   places: Place[];
+  /** Companies that object to prospecting, taken out of `places`. */
+  optedOut: Place[];
   manifest: RunManifest;
   osm: OsmPoi[];
   registry: RegistryRecord[];
@@ -415,7 +420,7 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
   }
   timings.match = Date.now() - t0;
 
-  const places: Place[] = [];
+  let places: Place[] = [];
   const poiPlaces = new Map<string, Place>();
   for (const poi of pois) {
     const p = placeFromPoi(poi);
@@ -472,6 +477,19 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
     note(`--no-people: removed ${stripped} named individual(s); the run holds organisation data only`);
   }
 
+  // ---- Objections to prospecting ------------------------------------------
+  // After fusion, not before: dropping the register record alone would leave the
+  // shopfront OSM saw in the list, with nothing to say its owner had objected.
+  let optedOut: Place[] = [];
+  if (!opts.includeOptedOut) {
+    const split = splitOptedOut(places);
+    places = split.kept;
+    optedOut = split.optedOut;
+  }
+  if (optedOut.length) notes.push(`${optedOut.length} companies left out: they object to prospecting (${optOutReasons(optedOut)})`);
+  const objecting = new Set(records.filter((r) => r.prospectingOptOut).map(recordKey));
+  for (const pair of undecided) if (objecting.has(`${pair.connectorId}:${pair.registryId}`)) pair.prospectingOptOut = true;
+
   const registryOnlyFilterWasSet = Boolean(
     opts.sections?.length || opts.activityCodes?.length || opts.sizeBands?.length || opts.minEmployees !== undefined || opts.legalForms?.length,
   );
@@ -503,6 +521,8 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
     // attached a record with its directors, back into a run that had been
     // stripped. Every stage that can bring a person in reads this first.
     ...(opts.noPeople ? { noPeople: true } : {}),
+    // Recorded for the same reason: `match` and `confirm` attach records too.
+    ...(opts.includeOptedOut ? { includeOptedOut: true } : {}),
   };
   manifest.lanes = lanes;
   manifest.timings = timings;
@@ -513,6 +533,7 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
     registryWithCoordinates,
     byConnector: sweepConnectorId && records.length ? { [sweepConnectorId]: records.length } : {},
     places: places.length,
+    optedOut: optedOut.length,
     merged: claimed.size,
     mergedByIdentifier: [...merged.values()].filter((decision) => decision.by === "identifier").length,
     undecided: undecided.length,
@@ -523,7 +544,7 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
   manifest.truncated = lanes.some((l) => l.truncated);
   manifest.notes = notes;
 
-  return { places, manifest, osm: pois, registry: records, undecided, notes };
+  return { places, optedOut, manifest, osm: pois, registry: records, undecided, notes };
 }
 
 /** Persist a scan outcome, raw lanes included. */
@@ -531,6 +552,7 @@ export function writeScan(runDir: string, outcome: ScanOutcome): void {
   writeJson(runDir, "osm.json", outcome.osm);
   writeJson(runDir, "registry.json", outcome.registry);
   writePlaces(runDir, outcome.places);
+  if (outcome.optedOut.length) writeJson(runDir, OPTED_OUT_FILE, outcome.optedOut);
   writeJson(runDir, "MATCH.todo.json", buildMatchTodo(outcome.undecided));
   writeRunManifest(runDir, outcome.manifest);
 }

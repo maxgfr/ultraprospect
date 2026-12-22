@@ -221,6 +221,15 @@ FAIL  contact-not-on-page   osm:n452420246 · email cyril.kolodziejski@lesoffici
 
 Real director from the register, real domain, real fetched page. Rejected.
 
+**It refuses to list a company that objects to prospecting.** The French register
+publishes two such statements: the objection to commercial prospecting itself, and
+a request for partial publication. Those companies are left out of every file. The
+run says how many and why, and `OPTED_OUT.json` keeps them so that nothing
+disappears silently. `--include-opted-out`, on `scan` or `render`, shows them,
+marked. `prospecting_opt_out` in the CSV has three values, `yes`, `no` and
+`unknown`: no other register here publishes the status, and an unknown is never
+written as "no objection".
+
 **It refuses a registration it cannot re-read.** A legal identifier that
 `confirm` turned into an identity must still be findable in the page it cites,
 or the identity built on it does not ship.
@@ -345,6 +354,7 @@ ultraprospect ingest --country ee                         # 18 MB, rebuilt daily
 ultraprospect scan --where "Tartu" --country ee            # Estonia, enumerated
 ultraprospect scan --lat 52.5389 --long 13.4244 --radius 350m --country de
 ultraprospect scan --where "Nantes" --no-people          # organisation data only
+ultraprospect scan --where "Nantes" --include-opted-out  # show, marked, who objects to prospecting
 ultraprospect scan --record ./fixtures/x                 # record a replayable sweep
 ultraprospect scan --fixture ./fixtures/x                # replay it, fully offline
 ```

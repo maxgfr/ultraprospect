@@ -11,6 +11,7 @@
 // email came from. A CRM row that has lost its provenance cannot be audited,
 // and this file exists precisely so that it can be.
 import { sizeBandLabel } from "./registry/index.js";
+import { optOutOf } from "./opt-out.js";
 import { ranked } from "./score.js";
 import type { Place } from "./types.js";
 import { UsageError } from "./engine.js";
@@ -85,8 +86,8 @@ const HEADER = [
   "pages_read",
   "sources",
   "match_confidence",
-  // "yes" when the register records an objection to commercial prospecting.
-  // Empty is not consent: most registers have no such field.
+  // yes, no or unknown. "unknown" is not consent: most registers have no such
+  // field, and a place no register was matched to has nobody to ask.
   "prospecting_opt_out",
 ] as const;
 
@@ -231,7 +232,7 @@ export function toCsv(places: readonly Place[], opts: CsvOptions = {}): string {
           place.pages.length,
           place.sources.join("+"),
           place.matchConfidence ?? "",
-          s?.prospectingOptOut ? "yes" : "",
+          optOutOf(place),
         ],
         raw,
       ),

@@ -316,6 +316,8 @@ export interface MatchCandidate {
   /** The register name that actually produced the score — a trading name, often. */
   matchedName?: string;
   osmName?: string;
+  /** Set when the register side objects to prospecting: merging takes the place out of the results. */
+  prospectingOptOut?: true;
   score: number;
   parts: { distance: number; name: number; enseigne: number; address: number };
   distanceM: number;
@@ -387,6 +389,8 @@ export interface RunManifest {
     /** The same total, split by connector id, so a multi-connector run is legible. */
     byConnector: Record<string, number>;
     places: number;
+    /** Companies set aside in OPTED_OUT.json because they object to prospecting. Not in `places`. */
+    optedOut?: number;
     merged: number;
     /** Cross-lane merges made from an exact identifier declared in OSM. */
     mergedByIdentifier: number;

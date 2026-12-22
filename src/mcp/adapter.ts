@@ -47,6 +47,7 @@ import { ingestSnapshot, listSnapshots, type SnapshotSource } from "../snapshot.
 import { buildDelta, diffRuns } from "../watch.js";
 import { buildDossierPacket, syncDossierCount } from "../dossier.js";
 import { resolveWhere } from "../geocode.js";
+import { optOutOf, readOptedOut } from "../opt-out.js";
 import { readPlaces, requireManifest, resolveRun, newRun, writePlaces, DEFAULT_OUT } from "../run.js";
 import { runScan, writeScan } from "../scan.js";
 import { ranked, scoreAll } from "../score.js";
@@ -113,6 +114,10 @@ const TOOLS: ToolDecl[] = [
         excludeLegalForms: { type: "string", description: "Filed legal-form codes to exclude, comma-separated. Applied client-side in France." },
         minEmployees: { type: "number", description: "Keep companies with at least this many employees, where the register publishes size." },
         maxResults: { type: "number", description: "Register rows before the lane declares itself partial." },
+        includeOptedOut: {
+          type: "boolean",
+          description: "Keep companies that object to prospecting, marked. By default they are left out and `counts.optedOut` says how many.",
+        },
         out: { type: "string", description: "Run root. Defaults to ./.ultraprospect" },
       },
       required: ["query"],
@@ -229,6 +234,7 @@ const TOOLS: ToolDecl[] = [
           description:
             "strong, possible or weak — only rows you judged at least that. Cuts every deliverable; `selection` in the answer says how many rows were removed.",
         },
+        includeOptedOut: { type: "boolean", description: "Show the companies that object to prospecting, marked. Left out by default." },
         noPeople: { type: "boolean", description: "Strip named individuals from the deliverables." },
         csvRaw: {
           type: "boolean",
@@ -330,6 +336,7 @@ export function createAdapter(): McpAdapter {
             excludeLegalForms: typeof args.excludeLegalForms === "string" ? args.excludeLegalForms.split(",").map((s) => s.trim()) : undefined,
             minEmployees: typeof args.minEmployees === "number" ? args.minEmployees : undefined,
             maxResults: typeof args.maxResults === "number" ? clampInt(args.maxResults, 1, 10_000, 3000) : undefined,
+            includeOptedOut: args.includeOptedOut === true,
           });
           const run = newRun(typeof args.out === "string" ? args.out : DEFAULT_OUT, resolved.target.label);
           writeScan(run.dir, outcome);
@@ -358,6 +365,7 @@ export function createAdapter(): McpAdapter {
                 places: places.slice(0, limit).map((p) => ({
                   id: p.id,
                   name: p.name,
+                  prospectingOptOut: optOutOf(p),
                   score: p.score?.total ?? 0,
                   fit: p.score?.fit,
                   registry: p.registry?.connectorId,
@@ -557,6 +565,7 @@ export function createAdapter(): McpAdapter {
             minScore: typeof args.minScore === "number" ? clampInt(args.minScore, 0, 10_000, 0) : undefined,
             minFit: parseMinFit(args.minFit),
             csvRaw: args.csvRaw === true,
+            includeOptedOut: args.includeOptedOut === true,
           });
           for (const file of outcome.files) writeArtifact(join(runDir, file.path), file.content);
           return {
@@ -568,6 +577,7 @@ export function createAdapter(): McpAdapter {
                 privacy: outcome.files.some((f) => f.path === "PRIVACY.md"),
                 // What minScore / minFit removed from every file above.
                 selection: outcome.selection,
+                optOut: outcome.optOut,
               },
               null,
               2,
@@ -588,7 +598,7 @@ export function createAdapter(): McpAdapter {
             const w = watchTenderRuns(after, before);
             return { text: readFileSync(w.path, "utf8"), artifact: after };
           }
-          const delta = diffRuns(readPlaces(before), readPlaces(after));
+          const delta = diffRuns(readPlaces(before), readPlaces(after), readOptedOut(after));
           const markdown = buildDelta(delta, requireManifest(before), requireManifest(after));
           writeArtifact(join(after, "DELTA.md"), markdown);
           return { text: markdown, artifact: after };

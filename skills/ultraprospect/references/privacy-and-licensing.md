@@ -61,12 +61,14 @@ What that leaves you responsible for, if the file contains people:
 
 The French register publishes each company's objection to the reuse of its data
 for commercial prospecting (GDPR article 21(2), article R.123-320 of the Code de
-commerce). It is common: 22 of 75 companies in a Barbizon sample. The engine
-keeps those rows, because a territory list is not only used for outreach, and
-marks them: `registry.prospectingOptOut` in `places.json`, `prospecting_opt_out`
-in the CSV, a line in the dossier packet, and a count in the run's notes.
-**Never propose an approach to one, and drop them from any outreach list.** An
-empty cell is not consent; other registers have no such field.
+commerce). A request for partial publication
+(`statut_diffusion: P`, article A.123-96) counts as one too. It is common: 22 of
+75 companies in a Barbizon sample. Those companies are left out of the results by
+default and kept aside in `OPTED_OUT.json`; the run says how many and why.
+`--include-opted-out`, on `scan` or `render`, shows them, marked. **Never propose
+an approach to one, and drop them from any outreach list.** `prospecting_opt_out`
+in the CSV is `yes`, `no` or `unknown`: other registers have no such field, and
+unknown is not consent.
 
 An establishment whose owner, a natural person, had it withheld from publication
 is not listed at all. The notes say how many were left out.

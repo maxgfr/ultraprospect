@@ -54,6 +54,7 @@ import {
 } from "./snapshot.js";
 import { DEFAULT_QUERIES_PER_PLACE, buildResolveTodo, resolveTargets, runResolve, skipOutcomeFor, type WebHit } from "./resolve.js";
 import { SKIP_REASONS, describeSkips } from "./skip.js";
+import { optOutReasons, optOutSentence, readOptedOut, settleOptedOut } from "./opt-out.js";
 import { newPageStore } from "./pages.js";
 import { enrichable, persistEnrich, runEnrich } from "./enrich.js";
 import { holdNoPeople, noPeopleNote } from "./no-people.js";
@@ -198,6 +199,7 @@ export const BOOL_FLAGS = [
   "no-registry",
   "include-ceased",
   "no-people",
+  "include-opted-out",
   "csv-raw",
   "queries",
   "engine-search",
@@ -268,6 +270,8 @@ FILTERS (scan)
   --legal-form <list>    Include filed legal-form codes, e.g. 5710,5499 (INSEE, France).
   --exclude-legal-form <list>  Exclude filed legal-form codes, e.g. 9110,9220 (client-side in France).
   --min-employees <n>    Keep companies with at least n employees, where the register publishes size.
+  --include-opted-out    Keep companies that object to prospecting in the run, marked. By default
+                         they are left out and counted (also on render, to show them later).
   --include-ceased       Include companies the register marks as ceased. Off by default.
   --max-results <n>      Cap on register rows before the lane declares itself partial (default 3000).
   --no-osm               Skip the OpenStreetMap lane.
@@ -352,6 +356,7 @@ DELIVERABLES (render)
                          Both cut EVERY deliverable — the CSV, prospects.json, the report
                          and the page — and the report and the page say how many rows of
                          the run were removed. places.json is never changed.
+  --include-opted-out    Show the companies that object to prospecting, marked, in these files.
   --csv-raw              Write PROSPECTS.csv and TENDERS.csv cells as they are, for a machine consumer. By default
                          a cell a spreadsheet would run as a formula (=, @, +, -) gets a leading '.
 
@@ -805,6 +810,7 @@ async function cmdScan(values: Record<string, string>, bools: ReadonlySet<string
     overpass: values.overpass,
     fixture: values.fixture,
     noPeople: bools.has("no-people"),
+    includeOptedOut: bools.has("include-opted-out"),
     onNote: (n) => say(`  ${n}`),
   });
 
@@ -835,6 +841,10 @@ async function cmdScan(values: Record<string, string>, bools: ReadonlySet<string
     say(`  places           ${c.places}  (OSM only, so far)`);
   }
   say(`  with a website   ${c.withWebsite}`);
+  if (outcome.optedOut.length) {
+    say(`  ${outcome.optedOut.length} left out: they object to prospecting (${optOutReasons(outcome.optedOut)}).`);
+    say("      `render --include-opted-out` shows them, marked.");
+  }
   if (outcome.manifest.truncated) {
     say("");
     say("  ⚠ TRUNCATED — this run does NOT cover the whole territory:");
@@ -869,6 +879,8 @@ async function cmdMatch(values: Record<string, string>, bools: ReadonlySet<strin
 
   const places = readPlaces(runDir);
   const before = places.length;
+  // A pair can name a record that was set aside because its company objects.
+  places.push(...readOptedOut(runDir));
   // The worklist the verdicts answer. It gives an adjudicated merge the score
   // its pair was listed with, and it is rewritten below without the pairs that
   // were answered: it used to be left as `scan` wrote it, so a second pass, or
@@ -876,6 +888,8 @@ async function cmdMatch(values: Record<string, string>, bools: ReadonlySet<strin
   const todo = readJsonSafe(join(runDir, "MATCH.todo.json")) as MatchTodo | undefined;
   const listed = Array.isArray(todo?.pairs) ? todo.pairs : undefined;
   const { remaining, attached, ...result } = applyVerdicts(places, verdicts, listed ?? []);
+  const manifest = requireManifest(runDir);
+  settleOptedOut(runDir, manifest, places, []);
   writePlaces(runDir, places);
   // A record attached from a confirm pair joins the run's register records,
   // where licences, counts and the gate expect to find it.
@@ -886,7 +900,6 @@ async function cmdMatch(values: Record<string, string>, bools: ReadonlySet<strin
   }
   if (listed) writeJson(runDir, "MATCH.todo.json", buildMatchTodo(remaining));
 
-  const manifest = requireManifest(runDir);
   manifest.counts.places = places.length;
   manifest.counts.merged += result.merged;
   // What the worklist still holds, when there is one to count. Without it, only
@@ -1240,17 +1253,21 @@ async function cmdRender(values: Record<string, string>, bools: ReadonlySet<stri
     minScore: values["min-score"] ? flagInt("min-score", values["min-score"], 0, 10_000, 0) : undefined,
     minFit: parseMinFit(values["min-fit"]),
     csvRaw: bools.has("csv-raw"),
+    includeOptedOut: bools.has("include-opted-out"),
   });
 
   for (const file of outcome.files) writeArtifact(join(runDir, file.path), file.content);
 
-  if (bools.has("json")) out(jsonLine({ run: runDir, files: outcome.files.map((f) => join(runDir, f.path)), selection: outcome.selection }));
+  if (bools.has("json"))
+    out(jsonLine({ run: runDir, files: outcome.files.map((f) => join(runDir, f.path)), selection: outcome.selection, optOut: outcome.optOut }));
   else for (const file of outcome.files) out(join(runDir, file.path));
 
   say("");
   if (manifest.truncated) {
     say("  ⚠ this run is TRUNCATED — the report and the page both lead with that, and so must you.");
   }
+  const optOut = optOutSentence(outcome.optOut);
+  if (optOut) say(`  ${optOut}${outcome.optOut.shown ? "" : " --include-opted-out shows them, marked."}`);
   if (outcome.selection) {
     const sel = outcome.selection;
     say(`  ${sel.filter}: every deliverable holds ${sel.kept} of the run's ${sel.total} rows; ${sel.removed} were removed, and the report says so.`);
@@ -1291,7 +1308,7 @@ async function cmdWatch(values: Record<string, string>, bools: ReadonlySet<strin
   if (isTenderRun(afterDir) !== isTenderRun(beforeDir)) throw new UsageError("--run and --since must both be tenders runs, or both territory runs");
   if (isTenderRun(afterDir)) return tenderWatchCmd(afterDir, beforeDir, bools, IO);
 
-  const delta = diffRuns(readPlaces(beforeDir), readPlaces(afterDir));
+  const delta = diffRuns(readPlaces(beforeDir), readPlaces(afterDir), readOptedOut(afterDir));
   const markdown = buildDelta(delta, requireManifest(beforeDir), requireManifest(afterDir));
   writeArtifact(join(afterDir, "DELTA.md"), markdown);
 
@@ -1302,6 +1319,7 @@ async function cmdWatch(values: Record<string, string>, bools: ReadonlySet<strin
         since: beforeDir,
         appeared: delta.appeared.length,
         disappeared: delta.disappeared.length,
+        optedOut: delta.optedOut.length,
         closed: delta.closed.length,
         startedHiring: delta.startedHiring.length,
         newRoles: delta.newRoles.length,

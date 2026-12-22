@@ -17,6 +17,8 @@ import type { Place, RunManifest } from "./types.js";
 export interface Delta {
   appeared: Place[];
   disappeared: Place[];
+  /** In the earlier run, and set aside in this one because they object to prospecting. */
+  optedOut: Place[];
   /** Now marked ceased by the register, having been active before. */
   closed: Place[];
   startedHiring: { place: Place; roles: number }[];
@@ -58,7 +60,7 @@ function identityKeys(place: Place): string[] {
   return keys.length ? keys : [place.id];
 }
 
-export function diffRuns(before: readonly Place[], after: readonly Place[]): Delta {
+export function diffRuns(before: readonly Place[], after: readonly Place[], optedOutNow: readonly Place[] = []): Delta {
   const prevByKey = new Map<string, Place>();
   for (const p of before) for (const key of identityKeys(p)) if (!prevByKey.has(key)) prevByKey.set(key, p);
   const matched = new Set<Place>();
@@ -66,6 +68,7 @@ export function diffRuns(before: readonly Place[], after: readonly Place[]): Del
   const delta: Delta = {
     appeared: [],
     disappeared: [],
+    optedOut: [],
     closed: [],
     startedHiring: [],
     stoppedHiring: [],
@@ -109,7 +112,11 @@ export function diffRuns(before: readonly Place[], after: readonly Place[]): Del
     if (old.signals?.siteReachable === true && place.signals?.siteReachable === false) delta.wentDark.push(place);
   }
 
-  for (const place of before) if (!matched.has(place)) delta.disappeared.push(place);
+  const objecting = new Set(optedOutNow.flatMap(identityKeys));
+  for (const place of before) {
+    if (matched.has(place)) continue;
+    (identityKeys(place).some((key) => objecting.has(key)) ? delta.optedOut : delta.disappeared).push(place);
+  }
 
   return delta;
 }
@@ -140,6 +147,7 @@ export function buildDelta(delta: Delta, before: RunManifest, after: RunManifest
   const total =
     delta.appeared.length +
     delta.disappeared.length +
+    delta.optedOut.length +
     delta.closed.length +
     delta.startedHiring.length +
     delta.stoppedHiring.length +
@@ -152,6 +160,12 @@ export function buildDelta(delta: Delta, before: RunManifest, after: RunManifest
     return l.join("\n") + "\n";
   }
 
+  l.push(
+    ...section(
+      "Object to prospecting: stop contacting them",
+      delta.optedOut.map((p) => `- **${md(p.name)}**`),
+    ),
+  );
   l.push(
     ...section(
       "Started hiring",

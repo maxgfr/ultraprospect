@@ -234,7 +234,7 @@ describe("what a company asked the register not to do", () => {
     expect(JSON.stringify(rec)).not.toContain(withheld);
   });
 
-  it("carries an objection to commercial prospecting, and only a recorded one", () => {
+  it('carries an objection to commercial prospecting, and tells "none" from "unknown"', () => {
     const entity = (opposition: boolean | null) => ({
       siren: "111111111",
       nature_juridique: "5710",
@@ -243,7 +243,7 @@ describe("what a company asked the register not to do", () => {
       matching_etablissements: [{ siret: "11111111100011", adresse: "1 RUE X 77630 BARBIZON" }],
     });
     expect(expandRecord(entity(true))[0]!.prospectingOptOut).toBe(true);
-    expect(expandRecord(entity(false))[0]).not.toHaveProperty("prospectingOptOut");
+    expect(expandRecord(entity(false))[0]!.prospectingOptOut).toBe(false);
     expect(expandRecord(entity(null))[0]).not.toHaveProperty("prospectingOptOut");
   });
 });

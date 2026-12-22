@@ -21,6 +21,7 @@
 //
 // The panel is markup, not something the script builds, so a browser with
 // JavaScript switched off shows every panel open rather than showing nothing.
+import { markedName, optOutSentence, type OptOutSummary } from "./opt-out.js";
 import type { RowSelection } from "./csv.js";
 import { pageKey, quoteKey, type Evidence, type PageIndex, type QuoteIndex } from "./excerpts.js";
 import { sizeBandLabel } from "./registry/index.js";
@@ -39,6 +40,8 @@ export interface HtmlContext {
   dossiers?: Map<string, string>;
   /** What `render --min-score` / `--min-fit` removed, so the page can say it is a selection. */
   selection?: RowSelection;
+  /** The companies that object to prospecting: left out, or shown and marked. */
+  optOut?: OptOutSummary;
 }
 
 const esc = (s: unknown): string =>
@@ -588,7 +591,7 @@ export function buildHtml(places: readonly Place[], manifest: RunManifest, ctx: 
         .join(" ");
       const contact = [p.contacts.emails.length ? "✉" : "", p.contacts.phones.length ? "☎" : ""].filter(Boolean).join(" ");
       const reg = p.registry ? `${p.registry.id}` : "";
-      return `<tr class="r" id="r${i}" data-h="${esc(hay)}" data-f="${esc(facets)}"><td class="n">${i + 1}</td><td><button type="button" class="tog" aria-expanded="false" aria-controls="d${esc(p.id)}">${esc(p.name)}</button></td><td class="n">${p.score?.total ?? 0}</td><td>${esc(p.score?.fit ?? "")}</td><td class="n">${h}</td><td>${esc(p.registry?.activityCode ?? p.category ?? "")}</td><td>${esc(p.address.commune ?? "")}</td><td>${contact}</td><td>${esc(reg)}</td><td>${site}</td></tr>
+      return `<tr class="r" id="r${i}" data-h="${esc(hay)}" data-f="${esc(facets)}"><td class="n">${i + 1}</td><td><button type="button" class="tog" aria-expanded="false" aria-controls="d${esc(p.id)}">${esc(markedName(p))}</button></td><td class="n">${p.score?.total ?? 0}</td><td>${esc(p.score?.fit ?? "")}</td><td class="n">${h}</td><td>${esc(p.registry?.activityCode ?? p.category ?? "")}</td><td>${esc(p.address.commune ?? "")}</td><td>${contact}</td><td>${esc(reg)}</td><td>${site}</td></tr>
 ${detail(p, COLUMNS, s.brief, ev, ctx.dossiers?.get(p.id))}`;
     })
     .join("\n");
@@ -610,6 +613,8 @@ ${detail(p, COLUMNS, s.brief, ev, ctx.dossiers?.get(p.id))}`;
       `<div class="warn"><strong>Some register records are dated.</strong> ${s.registry.dated.count} of ${s.total} companies carry a register record from a bulk open-data snapshot rather than from asking the register: ${esc(s.registry.dated.years.join(", "))}. Those identities were true then. They are not evidence about today.</div>`,
     );
   }
+  const optOut = optOutSentence(ctx.optOut);
+  if (optOut) banners.push(`<div class="${ctx.optOut?.shown ? "warn" : "note"}"><strong>Objections to prospecting.</strong> ${esc(optOut)}</div>`);
   // The page is built from the rows `render` kept. Said here, or the counts
   // above the table read as the territory's rather than the shortlist's.
   if (ctx.selection) {

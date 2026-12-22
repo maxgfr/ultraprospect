@@ -269,6 +269,22 @@ export function isWithheldPerson(entity: any, establishment: any): boolean {
 }
 
 /**
+ * The register's two ways of saying "do not prospect me".
+ *
+ * `opposition_diffusion_commerciale` is the objection itself (GDPR art. 21(2),
+ * R.123-320 Code de commerce): true, false, or null when the unit is absent from
+ * the RNE, which is not an answer. `statut_diffusion: "P"` is a request for
+ * partial publication (A.123-96, R.123-232-1), which bars reuse for prospecting
+ * too, and the API returns it beside an objection of `false`.
+ */
+function optOutFields(entity: any): Pick<RegistryRecord, "prospectingOptOut" | "prospectingOptOutBasis"> {
+  const objection = entity?.opposition_diffusion_commerciale;
+  if (objection === true) return { prospectingOptOut: true, prospectingOptOutBasis: "prospecting" };
+  if (entity?.statut_diffusion === "P") return { prospectingOptOut: true, prospectingOptOutBasis: "diffusion" };
+  return objection === false ? { prospectingOptOut: false } : {};
+}
+
+/**
  * One legal unit becomes one record per establishment near the target.
  *
  * The register's unit is the company; this tool's unit is the place. A chain
@@ -302,9 +318,7 @@ export function expandRecord(entity: any): RegistryRecord[] {
       sigle: published(entity?.sigle) ?? undefined,
       categorieEntreprise: entity?.categorie_entreprise ?? undefined,
     } as Record<string, unknown>,
-    // "Opposition à la réutilisation des données de l'unité légale à des fins de
-    // prospection commerciale" (GDPR art. 21(2), R.123-320 Code de commerce).
-    ...(entity?.opposition_diffusion_commerciale === true ? { prospectingOptOut: true as const } : {}),
+    ...optOutFields(entity),
   };
 
   const establishments: any[] = entity?.matching_etablissements?.length ? entity.matching_etablissements : entity?.siege ? [entity.siege] : [];
@@ -664,13 +678,6 @@ export async function fetchSirene(query: SireneQuery, opts: SireneOptions = {}):
 
   const records = [...bySiret.values()];
   if (withheld.size) notes.push(`sirene: ${withheld.size} establishment(s) left out — each belongs to a person who opposed its publication`);
-  const optedOut = records.filter((r) => r.prospectingOptOut).length;
-  if (optedOut) {
-    const line = `sirene: ${optedOut} of ${records.length} establishments belong to a company that objected to commercial prospecting (RNE, GDPR art. 21) — see \`prospecting_opt_out\` in the CSV before contacting anyone`;
-    // The caller keeps what it is told; pushing it too would print it twice.
-    if (opts.onNote) opts.onNote(line);
-    else notes.push(line);
-  }
   return {
     records,
     notes,
@@ -864,8 +871,8 @@ export const frSirene: RegistryConnector = {
     checks.push({ name: "register still returns matching_etablissements", ok: Array.isArray(first?.matching_etablissements) });
     checks.push({
       name: "register still says who objected to commercial prospecting",
-      ok: Boolean(first && "opposition_diffusion_commerciale" in first),
-      detail: "if this goes, `prospecting_opt_out` is empty for everyone and reads as nobody having objected",
+      ok: Boolean(first && "opposition_diffusion_commerciale" in first && "statut_diffusion" in first),
+      detail: 'if this goes, `prospecting_opt_out` is "unknown" for everyone and companies that objected are no longer left out',
     });
     checks.push({
       name: "register still keys finances by year",

@@ -140,6 +140,7 @@ describe("the tool list", () => {
         "excludeLegalForms",
         "minEmployees",
         "maxResults",
+        "includeOptedOut",
         "out",
       ]
     `);

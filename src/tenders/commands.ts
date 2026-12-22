@@ -3,6 +3,7 @@
 // Every function here takes plain inputs and returns plain data; printing is
 // the caller's. The CLI wraps them in `cli.ts`; the MCP adapter calls them
 // directly — so a tool call and a command line can never disagree.
+import { type OptOutStatus, optOutOf } from "../opt-out.js";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { isNoWrite, readJsonSafe, writeArtifact } from "../engine.js";
@@ -307,6 +308,8 @@ export interface SupplierIdentity {
   sourceUrl?: string;
   activity?: string;
   employees?: number | string;
+  /** Whether the register says this supplier objects to prospecting: yes, no or unknown. */
+  prospectingOptOut?: OptOutStatus;
   refused?: string;
 }
 
@@ -355,6 +358,7 @@ export async function confirmSuppliers(analysis: AwardAnalysis, max = 15): Promi
             sourceUrl: rec.sourceUrl,
             activity: rec.activityCode,
             employees: rec.employees ?? rec.sizeBand,
+            prospectingOptOut: optOutOf({ registry: rec }),
           }
         : {
             supplier: s.name,
@@ -395,9 +399,9 @@ export async function runAwards(input: AwardsInput): Promise<{ runDir: string; a
   });
   if (identities.length) {
     md +=
-      "\n## Winners, confirmed against the register\n\n| Supplier | Identifier | Register | Legal name | Status | Activity | Size (register's own code or count) |\n|---|---|---|---|---|---|---|\n";
+      "\n## Winners, confirmed against the register\n\n| Supplier | Identifier | Register | Legal name | Status | Activity | Size (register's own code or count) | Objects to prospecting |\n|---|---|---|---|---|---|---|---|\n";
     for (const i of identities) {
-      md += `| ${mdc(i.supplier)} | ${mdc(i.legalId)} | ${mdc(i.connectorId ?? "—")} | ${i.legalName ? mdLink(i.legalName, i.sourceUrl) : mdc(i.refused ?? "—")} | ${mdc(i.status ?? "—")} | ${mdc(i.activity ?? "—")} | ${mdc(i.employees ?? "—")} |\n`;
+      md += `| ${mdc(i.supplier)} | ${mdc(i.legalId)} | ${mdc(i.connectorId ?? "—")} | ${i.legalName ? mdLink(i.legalName, i.sourceUrl) : mdc(i.refused ?? "—")} | ${mdc(i.status ?? "—")} | ${mdc(i.activity ?? "—")} | ${mdc(i.employees ?? "—")} | ${i.prospectingOptOut ?? "unknown"} |\n`;
     }
   }
   const path = join(runDir, "AWARDS.md");

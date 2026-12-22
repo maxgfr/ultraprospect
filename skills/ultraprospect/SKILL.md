@@ -51,8 +51,9 @@ is a guess dressed as a fact, and every count it reports is one it measured.
 >    appear verbatim in a fetched page or an open-data record. Do not
 >    reconstruct `prenom.nom@domaine` from a pattern — a plausible address is
 >    worse than none.
->    A row marked `prospectingOptOut` objected to prospecting in the French
->    register: say so, and leave it out of any outreach list.
+>    A company that objects to prospecting in the French register is left out by
+>    default: report how many and why. `--include-opted-out` shows them, marked;
+>    never put one in an outreach list. `unknown` is not "no objection".
 > 5. **Adjudicate, don't rubber-stamp.** `MATCH.todo.json` exists because the
 >    matcher refused to decide. Read the evidence in each pair and answer it;
 >    approving the file wholesale throws away the reason it was written.

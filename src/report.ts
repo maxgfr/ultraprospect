@@ -16,6 +16,7 @@
 // filling with a zero.
 import type { RowSelection } from "./csv.js";
 import { mdInline } from "./markdown.js";
+import { markedName, optOutOf, optOutSentence, type OptOutSummary } from "./opt-out.js";
 import { ranked } from "./score.js";
 import { coverage, summarise, type RunSummary } from "./summary.js";
 import type { Place, RunManifest } from "./types.js";
@@ -67,6 +68,19 @@ function selectionBanner(selection: RowSelection | undefined): string[] {
     "> Every count below describes the rows that were kept.",
     "",
   ];
+}
+
+/** Who objects to prospecting, and for how many rows nobody knows. */
+function optOutBanner(o: OptOutSummary | undefined, places: readonly Place[]): string[] {
+  const sentence = optOutSentence(o);
+  const unknown = places.filter((p) => optOutOf(p) === "unknown").length;
+  const lines = [
+    ...(sentence ? [`> **${sentence}**`] : []),
+    ...(unknown
+      ? [`> Objection to prospecting is unknown for ${unknown} of ${places.length} rows (no register said either way). Unknown is not consent.`]
+      : []),
+  ];
+  return lines.length ? [...lines.flatMap((x, i) => (i ? [">", x] : [x])), ""] : [];
 }
 
 /** `✉ ☎`, or nothing. What channels a row can actually be reached on. */
@@ -251,7 +265,7 @@ function hiringSection(places: readonly Place[]): string[] {
     const sg = p.signals!;
     l.push(
       row([
-        p.name,
+        markedName(p),
         sg.openRoles,
         sg.matchedRoles ?? "",
         sg.oldestOpenRoleDays !== undefined ? `${Math.round(sg.oldestOpenRoleDays)} d` : "",
@@ -283,7 +297,7 @@ function judgedSection(places: readonly Place[], s: RunSummary): string[] {
     l.push("");
   }
   for (const [i, p] of judged.slice(0, SECTION_CAP).entries()) {
-    l.push(`### ${i + 1}. ${mdInline(p.name)} — ${mdInline(p.score!.fit)} · ${p.score!.total}`);
+    l.push(`### ${i + 1}. ${mdInline(markedName(p))} — ${mdInline(p.score!.fit)} · ${p.score!.total}`);
     l.push("");
     const where = mdInline([streetLine(p.address), p.address.codePostal, p.address.commune].filter(Boolean).join(", "));
     const contact = [p.contacts.emails[0], p.contacts.phones[0]].filter(Boolean).map((c) => `${mdInline(c!.value)} [${mdInline(c!.from)}]`);
@@ -330,7 +344,9 @@ function rankedSection(places: readonly Place[]): string[] {
     // "?" means the board could not be read and "—" means none. Neither is a
     // number, and neither may be printed as zero next to a real count.
     const h = p.signals?.isHiring === true ? `${p.signals.openRoles}` : p.signals?.isHiring === false ? "—" : "?";
-    l.push(row([i + 1, p.name, p.score?.total ?? 0, p.score?.fit ?? "", h, p.address.commune ?? "", contactMark(p), registerMark(p), p.website?.url ?? ""]));
+    l.push(
+      row([i + 1, markedName(p), p.score?.total ?? 0, p.score?.fit ?? "", h, p.address.commune ?? "", contactMark(p), registerMark(p), p.website?.url ?? ""]),
+    );
   }
   l.push("");
   if (order.length > RANKED_CAP) {
@@ -355,7 +371,7 @@ function notesSection(s: RunSummary): string[] {
   return l;
 }
 
-export function buildReport(places: readonly Place[], manifest: RunManifest, opts: { selection?: RowSelection } = {}): string {
+export function buildReport(places: readonly Place[], manifest: RunManifest, opts: { selection?: RowSelection; optOut?: OptOutSummary } = {}): string {
   const s = summarise(places, manifest);
   const l: string[] = [];
 
@@ -366,6 +382,7 @@ export function buildReport(places: readonly Place[], manifest: RunManifest, opt
   l.push("");
   l.push(coverage(manifest).sentence);
   l.push("");
+  l.push(...optOutBanner(opts.optOut, places));
   l.push(...selectionBanner(opts.selection));
 
   l.push(...coverageSection(manifest, s, places, opts.selection));

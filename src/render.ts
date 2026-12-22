@@ -15,6 +15,7 @@ import { buildHtml, HTML_ROW_CAP } from "./html.js";
 import { buildReport } from "./report.js";
 import { ranked } from "./score.js";
 import { feedbackSelection, readFeedback } from "./feedback.js";
+import { bindsOptedOut, type OptOutSummary, optOutOf, optOutReasons, readOptedOut, splitOptedOut } from "./opt-out.js";
 import { bindsNoPeople, withoutPeople } from "./no-people.js";
 import type { Place, RunManifest } from "./types.js";
 
@@ -74,9 +75,13 @@ export interface RenderOutcome {
   files: { path: string; content: string }[];
   /** What `--min-score` / `--min-fit` removed. Absent when neither was given. */
   selection?: RowSelection;
+  /** The companies that object to prospecting: how many, why, and whether they are in the files. */
+  optOut: OptOutSummary;
 }
 
 export interface RenderOptions extends CsvOptions {
+  /** Show the companies that object to prospecting, marked, instead of leaving them out. */
+  includeOptedOut?: boolean;
   /**
    * The run directory, so the page can carry the evidence it cites.
    *
@@ -107,6 +112,13 @@ function readDossiers(runDir: string, places: readonly Place[]): Map<string, str
 
 /** Everything a run hands over, built from the same places and manifest. */
 export function buildAll(places: readonly Place[], manifest: RunManifest, opts: RenderOptions = {}): RenderOutcome {
+  // Everything the run knows, then the objections taken out of it: a run scanned
+  // before they were set aside still has them in places.json.
+  if (opts.runDir) places = [...places, ...readOptedOut(opts.runDir)];
+  const { kept, optedOut } = splitOptedOut(places);
+  const shown = Boolean(opts.includeOptedOut) || bindsOptedOut(manifest);
+  if (!shown) places = kept;
+  const optOut = { shown, count: optedOut.length, reasons: optOutReasons(optedOut) };
   const feedback = opts.runDir ? readFeedback(opts.runDir) : undefined;
   if (feedback) places = feedbackSelection(places, feedback);
   // `--no-people` is a promise about the HANDOVER, not about one column of one
@@ -129,12 +141,20 @@ export function buildAll(places: readonly Place[], manifest: RunManifest, opts: 
 
   const files = [
     { path: "PROSPECTS.csv", content: toCsv(places, opts) },
-    { path: "prospects.json", content: JSON.stringify(ranked(places), null, 2) + "\n" },
-    { path: "REPORT.md", content: buildReport(places, manifest, { selection }) },
-    { path: "index.html", content: buildHtml(places, manifest, { ...ctx, selection }) },
+    {
+      path: "prospects.json",
+      content:
+        JSON.stringify(
+          ranked(places).map((p) => ({ ...p, prospectingOptOut: optOutOf(p) })),
+          null,
+          2,
+        ) + "\n",
+    },
+    { path: "REPORT.md", content: buildReport(places, manifest, { selection, optOut }) },
+    { path: "index.html", content: buildHtml(places, manifest, { ...ctx, selection, optOut }) },
   ];
   if (feedback?.entries.length) files.push({ path: "FEEDBACK.json", content: JSON.stringify(feedback, null, 2) + "\n" });
   const privacy = noPeople ? undefined : buildPrivacyNote(places, manifest);
   if (privacy) files.push({ path: "PRIVACY.md", content: privacy });
-  return { files, selection };
+  return { files, selection, optOut };
 }

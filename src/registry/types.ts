@@ -118,11 +118,16 @@ export interface RegistryRecord {
   /** True when this establishment is the registered head office. */
   isHeadOffice?: boolean;
   /**
-   * True when the register records that this company objects to its data being
-   * reused for commercial prospecting. Absent means the register says no such
-   * thing, or has no such field.
+   * What the register says about this company's objection to prospecting: true
+   * when it objected, false when the register answers that it did not. Absent is
+   * UNKNOWN: the register did not say, or has no such field.
    */
-  prospectingOptOut?: true;
+  prospectingOptOut?: boolean;
+  /**
+   * What the objection rests on: an objection to commercial prospecting itself,
+   * or a request that the register publish the company only in part.
+   */
+  prospectingOptOutBasis?: "prospecting" | "diffusion";
   /**
    * A URL a human can open to see this record on the register's own site.
    *
