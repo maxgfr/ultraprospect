@@ -598,7 +598,7 @@ export function createAdapter(): McpAdapter {
             const w = watchTenderRuns(after, before);
             return { text: readFileSync(w.path, "utf8"), artifact: after };
           }
-          const delta = diffRuns(readPlaces(before), readPlaces(after), readOptedOut(after));
+          const delta = diffRuns(readPlaces(before), readPlaces(after), readOptedOut(after), readOptedOut(before));
           const markdown = buildDelta(delta, requireManifest(before), requireManifest(after));
           writeArtifact(join(after, "DELTA.md"), markdown);
           return { text: markdown, artifact: after };

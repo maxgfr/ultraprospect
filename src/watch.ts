@@ -11,13 +11,14 @@
 // today — and an upstream having a bad afternoon would show up as a town full
 // of closures.
 import { mdInline } from "./markdown.js";
+import { OPTED_OUT_MARK, optOutOf } from "./opt-out.js";
 import { shortLabel } from "./run.js";
 import type { Place, RunManifest } from "./types.js";
 
 export interface Delta {
   appeared: Place[];
   disappeared: Place[];
-  /** In the earlier run, and set aside in this one because they object to prospecting. */
+  /** Object to prospecting, and did not in the earlier run or were not in it. In no other list. */
   optedOut: Place[];
   /** Now marked ceased by the register, having been active before. */
   closed: Place[];
@@ -60,7 +61,12 @@ function identityKeys(place: Place): string[] {
   return keys.length ? keys : [place.id];
 }
 
-export function diffRuns(before: readonly Place[], after: readonly Place[], optedOutNow: readonly Place[] = []): Delta {
+/**
+ * `optedOutNow` and `optedOutBefore` are what each run set aside in
+ * OPTED_OUT.json. A company in either one, or marked in a run scanned with
+ * `--include-opted-out`, is not a prospect and is reported as objecting only.
+ */
+export function diffRuns(before: readonly Place[], after: readonly Place[], optedOutNow: readonly Place[] = [], optedOutBefore: readonly Place[] = []): Delta {
   const prevByKey = new Map<string, Place>();
   for (const p of before) for (const key of identityKeys(p)) if (!prevByKey.has(key)) prevByKey.set(key, p);
   const matched = new Set<Place>();
@@ -78,15 +84,24 @@ export function diffRuns(before: readonly Place[], after: readonly Place[], opte
     wentDark: [],
   };
 
+  const objecting = new Set([...optedOutNow, ...optedOutBefore, ...before.filter((p) => optOutOf(p) === "yes")].flatMap(identityKeys));
+  // A run that lost the register record cannot say, and the other one's stands.
+  const objects = (place: Place): boolean =>
+    optOutOf(place) === "yes" || (optOutOf(place) === "unknown" && identityKeys(place).some((key) => objecting.has(key)));
+
   for (const place of after) {
     const old = identityKeys(place)
       .map((key) => prevByKey.get(key))
       .find((candidate): candidate is Place => candidate !== undefined && !matched.has(candidate));
+    if (old) matched.add(old);
+    if (objects(place)) {
+      if (!old || optOutOf(old) !== "yes" || optOutOf(place) !== "yes") delta.optedOut.push(place);
+      continue;
+    }
     if (!old) {
       delta.appeared.push(place);
       continue;
     }
-    matched.add(old);
 
     if (old.registry?.status === "active" && place.registry?.status === "ceased") delta.closed.push(place);
 
@@ -112,7 +127,6 @@ export function diffRuns(before: readonly Place[], after: readonly Place[], opte
     if (old.signals?.siteReachable === true && place.signals?.siteReachable === false) delta.wentDark.push(place);
   }
 
-  const objecting = new Set(optedOutNow.flatMap(identityKeys));
   for (const place of before) {
     if (matched.has(place)) continue;
     (identityKeys(place).some((key) => objecting.has(key)) ? delta.optedOut : delta.disappeared).push(place);
@@ -163,7 +177,7 @@ export function buildDelta(delta: Delta, before: RunManifest, after: RunManifest
   l.push(
     ...section(
       "Object to prospecting: stop contacting them",
-      delta.optedOut.map((p) => `- **${md(p.name)}**`),
+      delta.optedOut.map((p) => `- **${md(p.name)}${OPTED_OUT_MARK}**`),
     ),
   );
   l.push(

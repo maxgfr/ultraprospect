@@ -1320,7 +1320,7 @@ async function cmdWatch(values: Record<string, string>, bools: ReadonlySet<strin
   if (isTenderRun(afterDir) !== isTenderRun(beforeDir)) throw new UsageError("--run and --since must both be tenders runs, or both territory runs");
   if (isTenderRun(afterDir)) return tenderWatchCmd(afterDir, beforeDir, bools, IO);
 
-  const delta = diffRuns(readPlaces(beforeDir), readPlaces(afterDir), readOptedOut(afterDir));
+  const delta = diffRuns(readPlaces(beforeDir), readPlaces(afterDir), readOptedOut(afterDir), readOptedOut(beforeDir));
   const markdown = buildDelta(delta, requireManifest(beforeDir), requireManifest(afterDir));
   writeArtifact(join(afterDir, "DELTA.md"), markdown);
 

@@ -15,6 +15,7 @@ import { factSheet } from "../src/dossier.js";
 import { expandRecord } from "../src/registry/fr-sirene.js";
 import type { RegistryRecord } from "../src/registry/types.js";
 import type { OsmPoi, Place, RunManifest } from "../src/types.js";
+import { buildDelta, diffRuns } from "../src/watch.js";
 import { rec } from "./factories.js";
 
 let dir: string;
@@ -243,6 +244,55 @@ describe("watch", () => {
     const delta = readFileSync(join(after, "DELTA.md"), "utf8");
     expect(delta).toMatch(/## Object to prospecting[\s\S]*Boulangerie Lorbeau/);
     expect(delta).not.toContain("## Gone from the sweep");
+  });
+
+  const section = (delta: string, title: string) => delta.split("\n## ").find((part) => part.startsWith(title)) ?? "";
+
+  it("never lists one as a prospect when the run keeps them", async () => {
+    const before = await scan();
+    writeFileSync(join(before, "places.json"), "[]");
+    rmSync(join(before, "OPTED_OUT.json"));
+    rmSync(join(dir, "fixture"), { recursive: true });
+    const after = await scan("--include-opted-out");
+    const places = json<Place[]>(after, "places.json");
+    const shop = places.find((p) => p.name === "Boulangerie Lorbeau")!;
+    shop.signals = { isHiring: true, openRoles: 2 } as Place["signals"];
+    shop.jobs = [{ title: "Boulanger" }] as Place["jobs"];
+    writeFileSync(join(after, "places.json"), JSON.stringify(places));
+    expect(await main(["watch", "--run", after, "--since", before])).toBe(0);
+    const delta = readFileSync(join(after, "DELTA.md"), "utf8");
+    expect(section(delta, "New to the territory")).toContain("Kiosque Sans Registre");
+    expect(section(delta, "Object to prospecting")).toContain("**Boulangerie Lorbeau (objects to prospecting)**");
+    expect(delta.split("Boulangerie Lorbeau")).toHaveLength(2);
+  });
+
+  it("nor when it begins to hire after it objected", async () => {
+    const before = await scan("--include-opted-out");
+    const kept = json<Place[]>(before, "places.json");
+    const shop = kept.find((p) => p.name === "Boulangerie Lorbeau")!;
+    const hiring = kept.map((p) => (p === shop ? { ...p, signals: { isHiring: true, openRoles: 2 }, jobs: [{ title: "Boulanger" }] } : p)) as Place[];
+    expect(diffRuns(kept, hiring)).toMatchObject({ startedHiring: [], newRoles: [], optedOut: [] });
+    // It objects only now, and still has a site and a job.
+    const earlier = kept.map((p) => (p === shop ? { ...p, registry: { ...p.registry!, prospectingOptOut: false } } : p)) as Place[];
+    const delta = diffRuns(earlier, hiring);
+    expect(delta.startedHiring).toEqual([]);
+    expect(delta.optedOut.map((p) => p.name)).toEqual(["Boulangerie Lorbeau"]);
+  });
+
+  it("nor when this run lost the register record that says so", async () => {
+    const before = await scan();
+    const set = json<Place[]>(before, "OPTED_OUT.json");
+    const shop = set.find((p) => p.name === "Boulangerie Lorbeau")!;
+    const unmatched: Place = { ...shop, registry: undefined, sources: ["osm"] };
+    const delta = diffRuns(json<Place[]>(before, "places.json"), [unmatched], [], set);
+    expect(delta.appeared).toEqual([]);
+    expect(delta.optedOut).toEqual([unmatched]);
+    expect(buildDelta(delta, json<RunManifest>(before, "manifest.json"), json<RunManifest>(before, "manifest.json"))).toContain(
+      "**Boulangerie Lorbeau (objects to prospecting)**",
+    );
+    // A register that answers "no objection" now is believed.
+    const cleared: Place = { ...shop, registry: { ...shop.registry!, prospectingOptOut: false } };
+    expect(diffRuns([], [cleared], [], set).appeared).toEqual([cleared]);
   });
 });
 

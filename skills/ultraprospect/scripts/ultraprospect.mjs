@@ -6,7 +6,7 @@ import { readFileSync as readFileSync25, realpathSync as realpathSync4 } from "f
 // src/feedback.ts
 import { createHash } from "crypto";
 import { existsSync as existsSync11, readFileSync as readFileSync12 } from "fs";
-import { join as join7 } from "path";
+import { join as join8 } from "path";
 
 // src/vendor/webindex-engine.mjs
 import { tmpdir } from "os";
@@ -13295,6 +13295,9 @@ function mdLink(text3, url) {
   return `[${label}](<${href}>)`;
 }
 
+// src/opt-out.ts
+import { join as join7 } from "path";
+
 // src/run.ts
 import { existsSync as existsSync5, mkdirSync as mkdirSync7, readFileSync as readFileSync7, readdirSync as readdirSync5 } from "fs";
 import { join as join6, resolve } from "path";
@@ -18185,6 +18188,49 @@ function emptyManifest(label) {
   };
 }
 
+// src/opt-out.ts
+var OPTED_OUT_FILE = "OPTED_OUT.json";
+var OPTED_OUT_MARK = " (objects to prospecting)";
+function optOutOf(place) {
+  const said = place.registry?.prospectingOptOut;
+  return said === true ? "yes" : said === false ? "no" : "unknown";
+}
+var markedName = (place) => optOutOf(place) === "yes" ? `${place.name}${OPTED_OUT_MARK}` : place.name;
+function bindsOptedOut(manifest) {
+  return manifest?.filters?.includeOptedOut === true;
+}
+function readOptedOut(runDir) {
+  const held = readJsonSafe(join7(runDir, OPTED_OUT_FILE));
+  return Array.isArray(held) ? held : [];
+}
+function splitOptedOut(places) {
+  return { kept: places.filter((p) => optOutOf(p) !== "yes"), optedOut: places.filter((p) => optOutOf(p) === "yes") };
+}
+function optOutReasons(optedOut) {
+  const partial = optedOut.filter((p) => p.registry?.prospectingOptOutBasis === "diffusion").length;
+  const direct = optedOut.length - partial;
+  return [
+    direct ? `${direct} registered an objection to commercial prospecting (GDPR art. 21)` : "",
+    partial ? `${partial} asked the register for partial publication only, which rules prospecting out` : ""
+  ].filter(Boolean).join("; ");
+}
+function settleOptedOut(runDir, manifest, places, held = readOptedOut(runDir)) {
+  if (bindsOptedOut(manifest)) return 0;
+  const { kept, optedOut } = splitOptedOut(places);
+  const all = [...held, ...optedOut];
+  if (optedOut.length) places.splice(0, places.length, ...kept);
+  if (all.length || manifest.counts.optedOut) writeJson2(runDir, OPTED_OUT_FILE, all);
+  manifest.counts.optedOut = all.length;
+  manifest.counts.places = places.length;
+  manifest.counts.withWebsite = places.filter((p) => p.website?.url).length;
+  return optedOut.length;
+}
+function optOutSentence(o) {
+  if (!o?.count) return void 0;
+  const who = o.count === 1 ? "1 company" : `${o.count} companies`;
+  return o.shown ? `${who} in these files object${o.count === 1 ? "s" : ""} to prospecting and ${o.count === 1 ? "is" : "are"} marked: do not contact ${o.count === 1 ? "it" : "them"} (${o.reasons}).` : `${who} left out: ${o.count === 1 ? "it objects" : "they object"} to prospecting (${o.reasons}).`;
+}
+
 // src/watch.ts
 function identityOf(place) {
   if (place.registry) return `${place.registry.connectorId}:${place.registry.establishmentId ?? place.registry.id}`;
@@ -18197,7 +18243,7 @@ function identityKeys(place) {
   if (place.osm) keys.push(`osm:${place.osm.id}`);
   return keys.length ? keys : [place.id];
 }
-function diffRuns(before, after, optedOutNow = []) {
+function diffRuns(before, after, optedOutNow = [], optedOutBefore = []) {
   const prevByKey = /* @__PURE__ */ new Map();
   for (const p of before) for (const key of identityKeys(p)) if (!prevByKey.has(key)) prevByKey.set(key, p);
   const matched = /* @__PURE__ */ new Set();
@@ -18213,13 +18259,19 @@ function diffRuns(before, after, optedOutNow = []) {
     siteChanged: [],
     wentDark: []
   };
+  const objecting = new Set([...optedOutNow, ...optedOutBefore, ...before.filter((p) => optOutOf(p) === "yes")].flatMap(identityKeys));
+  const objects = (place) => optOutOf(place) === "yes" || optOutOf(place) === "unknown" && identityKeys(place).some((key) => objecting.has(key));
   for (const place of after) {
     const old = identityKeys(place).map((key) => prevByKey.get(key)).find((candidate) => candidate !== void 0 && !matched.has(candidate));
+    if (old) matched.add(old);
+    if (objects(place)) {
+      if (!old || optOutOf(old) !== "yes" || optOutOf(place) !== "yes") delta.optedOut.push(place);
+      continue;
+    }
     if (!old) {
       delta.appeared.push(place);
       continue;
     }
-    matched.add(old);
     if (old.registry?.status === "active" && place.registry?.status === "ceased") delta.closed.push(place);
     const wasHiring = old.signals?.isHiring === true;
     const isHiring = place.signals?.isHiring === true;
@@ -18236,7 +18288,6 @@ function diffRuns(before, after, optedOutNow = []) {
     else if (oldSite && newSite && oldSite !== newSite) delta.siteChanged.push({ place, before: oldSite, after: newSite });
     if (old.signals?.siteReachable === true && place.signals?.siteReachable === false) delta.wentDark.push(place);
   }
-  const objecting = new Set(optedOutNow.flatMap(identityKeys));
   for (const place of before) {
     if (matched.has(place)) continue;
     (identityKeys(place).some((key) => objecting.has(key)) ? delta.optedOut : delta.disappeared).push(place);
@@ -18267,7 +18318,7 @@ function buildDelta(delta, before, after) {
   l.push(
     ...section(
       "Object to prospecting: stop contacting them",
-      delta.optedOut.map((p) => `- **${md(p.name)}**`)
+      delta.optedOut.map((p) => `- **${md(p.name)}${OPTED_OUT_MARK}**`)
     )
   );
   l.push(
@@ -18382,7 +18433,7 @@ function parseLedger(input) {
   return { schemaVersion: 1, entries };
 }
 function readFeedback(runDir) {
-  const file = join7(runDir, "FEEDBACK.json");
+  const file = join8(runDir, "FEEDBACK.json");
   return existsSync11(file) ? parseLedger(JSON.parse(readFileSync12(file, "utf8"))) : { schemaVersion: 1, entries: [] };
 }
 function validateSource(entry, places) {
@@ -18412,7 +18463,7 @@ function importFeedback(runDir, places, input) {
     byId.set(entry.id, entry);
   }
   const ledger = { schemaVersion: 1, entries: [...byId.values()] };
-  writeArtifact(join7(runDir, "FEEDBACK.json"), JSON.stringify(ledger, null, 2) + "\n");
+  writeArtifact(join8(runDir, "FEEDBACK.json"), JSON.stringify(ledger, null, 2) + "\n");
   return ledger;
 }
 function feedbackSelection(places, ledger) {
@@ -19277,7 +19328,7 @@ var frBoamp = {
 
 // src/tenders/ocds-sources.ts
 import { existsSync as existsSync14, mkdirSync as mkdirSync8, renameSync as renameSync4, statSync as statSync9, writeFileSync as writeFileSync8 } from "fs";
-import { join as join8 } from "path";
+import { join as join13 } from "path";
 
 // src/tenders/ocds.ts
 function kindOfTags(tags, release) {
@@ -19623,8 +19674,8 @@ async function readDeZip(path) {
   return { ok: true, releases };
 }
 async function deDay(day, opts = {}) {
-  const dir2 = join8(cacheDir(), "tenders", "de");
-  const path = join8(dir2, `${day}.zip`);
+  const dir2 = join13(cacheDir(), "tenders", "de");
+  const path = join13(dir2, `${day}.zip`);
   if (opts.reuse && existsSync14(path) && statSync9(path).mtimeMs > Date.parse(`${day}T00:00:00Z`) + 2 * 864e5) {
     const cached = await readDeZip(path);
     if (cached.ok && cached.releases.length > 0) return cached;
@@ -21608,16 +21659,16 @@ function lookupCarried(todo, v) {
 
 // src/fixture.ts
 import { existsSync as existsSync15, mkdirSync as mkdirSync9 } from "fs";
-import { join as join13 } from "path";
+import { join as join16 } from "path";
 function loadFixture(dir2) {
-  const target = readJsonSafe(join13(dir2, "target.json"));
-  if (!target) throw new Error(`${join13(dir2, "target.json")} is missing \u2014 a fixture needs the geocoded target it was recorded for`);
+  const target = readJsonSafe(join16(dir2, "target.json"));
+  if (!target) throw new Error(`${join16(dir2, "target.json")} is missing \u2014 a fixture needs the geocoded target it was recorded for`);
   for (const file of ["osm.json", "registry.json"]) {
-    if (!existsSync15(join13(dir2, file))) throw new Error(`${join13(dir2, file)} is missing \u2014 record it with \`ultraprospect scan --record <dir>\``);
+    if (!existsSync15(join16(dir2, file))) throw new Error(`${join16(dir2, file)} is missing \u2014 record it with \`ultraprospect scan --record <dir>\``);
   }
   const lane = (file) => {
-    const value = readJsonSafe(join13(dir2, file));
-    if (!Array.isArray(value)) throw new Error(`${join13(dir2, file)} must contain a JSON array \u2014 repair or re-record the fixture`);
+    const value = readJsonSafe(join16(dir2, file));
+    if (!Array.isArray(value)) throw new Error(`${join16(dir2, file)} must contain a JSON array \u2014 repair or re-record the fixture`);
     return value;
   };
   const registry = lane("registry.json");
@@ -21630,9 +21681,9 @@ function loadFixture(dir2) {
 }
 function recordFixture(dir2, outcome, target) {
   if (!isNoWrite()) mkdirSync9(dir2, { recursive: true });
-  writeArtifact(join13(dir2, "target.json"), JSON.stringify(target, null, 2) + "\n");
-  writeArtifact(join13(dir2, "osm.json"), JSON.stringify(outcome.osm, null, 2) + "\n");
-  writeArtifact(join13(dir2, "registry.json"), JSON.stringify(outcome.registry, null, 2) + "\n");
+  writeArtifact(join16(dir2, "target.json"), JSON.stringify(target, null, 2) + "\n");
+  writeArtifact(join16(dir2, "osm.json"), JSON.stringify(outcome.osm, null, 2) + "\n");
+  writeArtifact(join16(dir2, "registry.json"), JSON.stringify(outcome.registry, null, 2) + "\n");
 }
 
 // src/category.ts
@@ -21717,50 +21768,6 @@ function sizeGateRefusal(filters, connector) {
   if (!filters.sizeBands?.length && filters.minEmployees === void 0) return void 0;
   if (!connector?.sweep || connector.sweepFiltersSize) return void 0;
   return `${connector.id} enumerates this territory but cannot narrow a sweep by company size, so --min-employees / --size-band would be accepted and ignored. Drop those filters or choose a connector that declares size filtering.`;
-}
-
-// src/opt-out.ts
-import { join as join16 } from "path";
-var OPTED_OUT_FILE = "OPTED_OUT.json";
-var OPTED_OUT_MARK = " (objects to prospecting)";
-function optOutOf(place) {
-  const said = place.registry?.prospectingOptOut;
-  return said === true ? "yes" : said === false ? "no" : "unknown";
-}
-var markedName = (place) => optOutOf(place) === "yes" ? `${place.name}${OPTED_OUT_MARK}` : place.name;
-function bindsOptedOut(manifest) {
-  return manifest?.filters?.includeOptedOut === true;
-}
-function readOptedOut(runDir) {
-  const held = readJsonSafe(join16(runDir, OPTED_OUT_FILE));
-  return Array.isArray(held) ? held : [];
-}
-function splitOptedOut(places) {
-  return { kept: places.filter((p) => optOutOf(p) !== "yes"), optedOut: places.filter((p) => optOutOf(p) === "yes") };
-}
-function optOutReasons(optedOut) {
-  const partial = optedOut.filter((p) => p.registry?.prospectingOptOutBasis === "diffusion").length;
-  const direct = optedOut.length - partial;
-  return [
-    direct ? `${direct} registered an objection to commercial prospecting (GDPR art. 21)` : "",
-    partial ? `${partial} asked the register for partial publication only, which rules prospecting out` : ""
-  ].filter(Boolean).join("; ");
-}
-function settleOptedOut(runDir, manifest, places, held = readOptedOut(runDir)) {
-  if (bindsOptedOut(manifest)) return 0;
-  const { kept, optedOut } = splitOptedOut(places);
-  const all = [...held, ...optedOut];
-  if (optedOut.length) places.splice(0, places.length, ...kept);
-  if (all.length || manifest.counts.optedOut) writeJson2(runDir, OPTED_OUT_FILE, all);
-  manifest.counts.optedOut = all.length;
-  manifest.counts.places = places.length;
-  manifest.counts.withWebsite = places.filter((p) => p.website?.url).length;
-  return optedOut.length;
-}
-function optOutSentence(o) {
-  if (!o?.count) return void 0;
-  const who = o.count === 1 ? "1 company" : `${o.count} companies`;
-  return o.shown ? `${who} in these files object${o.count === 1 ? "s" : ""} to prospecting and ${o.count === 1 ? "is" : "are"} marked: do not contact ${o.count === 1 ? "it" : "them"} (${o.reasons}).` : `${who} left out: ${o.count === 1 ? "it objects" : "they object"} to prospecting (${o.reasons}).`;
 }
 
 // src/scan.ts
@@ -28841,7 +28848,7 @@ ${JSON.stringify({ ok: report2.ok, errors: report2.errors, warnings: report2.war
             const w = watchTenderRuns(after, before);
             return { text: readFileSync23(w.path, "utf8"), artifact: after };
           }
-          const delta = diffRuns(readPlaces(before), readPlaces(after), readOptedOut(after));
+          const delta = diffRuns(readPlaces(before), readPlaces(after), readOptedOut(after), readOptedOut(before));
           const markdown = buildDelta(delta, requireManifest(before), requireManifest(after));
           writeArtifact(join33(after, "DELTA.md"), markdown);
           return { text: markdown, artifact: after };
@@ -30600,7 +30607,7 @@ async function cmdWatch(values, bools) {
   if (afterDir === beforeDir) throw new UsageError("--run and --since resolve to the same run; there is nothing to compare");
   if (isTenderRun2(afterDir) !== isTenderRun2(beforeDir)) throw new UsageError("--run and --since must both be tenders runs, or both territory runs");
   if (isTenderRun2(afterDir)) return tenderWatchCmd(afterDir, beforeDir, bools, IO);
-  const delta = diffRuns(readPlaces(beforeDir), readPlaces(afterDir), readOptedOut(afterDir));
+  const delta = diffRuns(readPlaces(beforeDir), readPlaces(afterDir), readOptedOut(afterDir), readOptedOut(beforeDir));
   const markdown = buildDelta(delta, requireManifest(beforeDir), requireManifest(afterDir));
   writeArtifact(join35(afterDir, "DELTA.md"), markdown);
   if (bools.has("json")) {
