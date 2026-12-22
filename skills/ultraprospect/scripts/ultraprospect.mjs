@@ -24414,6 +24414,9 @@ function isFactual(unit) {
 function normalizeForSearch(s) {
   return foldAccents(s).toLowerCase().replace(/[\s.()-]/g, "");
 }
+function emailsIn(text3) {
+  return new Set((text3.match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).map((email) => email.toLowerCase()));
+}
 function runCheck(input) {
   const { runDir, places, manifest } = input;
   const errors = [];
@@ -24660,6 +24663,15 @@ function runCheck(input) {
           `the register record for this company is dated ${asOf} \u2014 it comes from a bulk snapshot, not from asking the register \u2014 and this write-up never says so. State the date beside the register facts ("registered at \u2026, as of ${month}"), or the reader will take a ${year} filing for today's.`
         );
       }
+    }
+    const observed = emailsIn([...place.pages.map((id) => pageText.get(id) ?? ""), JSON.stringify([place.contacts, place.osm, place.registry])].join("\n"));
+    for (const email of emailsIn(text3)) {
+      if (observed.has(email)) continue;
+      err(
+        "dossier-contact-not-observed",
+        `${rel} \xB7 ${email}`,
+        `appears on no page fetched for ${place.id} and in none of its records. Remove it: an address nobody published is a guess, and it gets written to.`
+      );
     }
     for (const m of text3.matchAll(citationRe())) {
       citations++;

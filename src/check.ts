@@ -189,6 +189,11 @@ function normalizeForSearch(s: string): string {
     .replace(/[\s.()-]/g, "");
 }
 
+/** Every email address in a text, whole and lowercased. */
+function emailsIn(text: string): Set<string> {
+  return new Set((text.match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).map((email) => email.toLowerCase()));
+}
+
 export interface CheckInput {
   runDir: string;
   places: readonly Place[];
@@ -533,6 +538,20 @@ export function runCheck(input: CheckInput): CheckReport {
           `the register record for this company is dated ${asOf} — it comes from a bulk snapshot, not from asking the register — and this write-up never says so. State the date beside the register facts ("registered at …, as of ${month}"), or the reader will take a ${year} filing for today's.`,
         );
       }
+    }
+
+    // Rule 3, for the write-up: an email address in it was observed too. The
+    // rows were re-read and the prose was not, so an address built from a naming
+    // pattern passed as long as the page cited beside it existed. Compared whole:
+    // the end of somebody's address is not an address.
+    const observed = emailsIn([...place.pages.map((id) => pageText.get(id) ?? ""), JSON.stringify([place.contacts, place.osm, place.registry])].join("\n"));
+    for (const email of emailsIn(text)) {
+      if (observed.has(email)) continue;
+      err(
+        "dossier-contact-not-observed",
+        `${rel} · ${email}`,
+        `appears on no page fetched for ${place.id} and in none of its records. Remove it: an address nobody published is a guess, and it gets written to.`,
+      );
     }
 
     // Rule 1: every citation resolves, and belongs to THIS place.

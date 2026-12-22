@@ -76,6 +76,30 @@ function manifest(over: Partial<RunManifest> = {}): RunManifest {
   };
 }
 
+describe("an email address in a dossier", () => {
+  const dossier = (email: string) => `# X\n\n**Contacts.** The booking desk answers at ${email} all year round. [P1]\n`;
+
+  it("fails when it is on none of the company's pages, however real the citation", () => {
+    // `check: ok` on a live run, for an address built from a naming pattern.
+    writeDossier("osm:n1", dossier("jean.dupont@lesofficiers.fr"));
+    const report = runCheck({ runDir, places: [place()], manifest: manifest() });
+    expect(report.errors.map((e) => e.rule)).toEqual(["dossier-contact-not-observed"]);
+  });
+
+  it("is not satisfied by a longer address that ends the same way", () => {
+    writeDossier("osm:n1", dossier("tion@lesofficiers.fr"));
+    expect(runCheck({ runDir, places: [place()], manifest: manifest() }).ok).toBe(false);
+  });
+
+  it("passes when a page carries it, whatever the case, or the record does", () => {
+    writeDossier("osm:n1", dossier("Reservation@lesofficiers.fr"));
+    expect(runCheck({ runDir, places: [place()], manifest: manifest() }).errors).toEqual([]);
+    const osm = { id: "n1", osmType: "node", osmId: 1, name: "X", lat: 0, lon: 0, tags: { email: "salle@lesofficiers.fr" } } as Place["osm"];
+    writeDossier("osm:n1", dossier("salle@lesofficiers.fr"));
+    expect(runCheck({ runDir, places: [place({ osm })], manifest: manifest() }).errors).toEqual([]);
+  });
+});
+
 function writeDossier(placeId: string, body: string): void {
   mkdirSync(join(runDir, "dossiers"), { recursive: true });
   writeFileSync(join(runDir, "dossiers", `${placeId.replace(/[^a-zA-Z0-9._-]/g, "_")}.md`), body);
