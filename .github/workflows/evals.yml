@@ -12,12 +12,15 @@ name: Evals (network)
 # cannot drift from the list it is supposed to be watching." A hardcoded count
 # in this comment would be stale on the next connector, so there isn't one.
 #
-# Report-only, on a schedule, and never gating a PR — deliberately. An Overpass
-# outage is not a defect in this repository, and a gate that goes red for
-# somebody else's bad afternoon is a gate people learn to ignore. That is why a
-# canary can report INCONCLUSIVE: a member state whose own VIES node is down, a
-# connector whose key was not supplied, an Overpass round where every mirror was
-# busy. None of those is drift.
+# On a schedule, and never gating a PR — deliberately. An Overpass outage is not
+# a defect in this repository, and a gate that goes red for somebody else's bad
+# afternoon is a gate people learn to ignore. But a run that stays GREEN when an
+# upstream has moved is worse: that is how the UK register's new address went
+# unseen under a green tick. So a run is
+#
+#   red    when an upstream answered twice with another shape, or has not
+#          answered for several runs in a row (evals/canary.mjs says how many);
+#   green  otherwise, with every source that did not answer named in the summary.
 #
 # A red run means "go look at the API". The interesting failures are the two
 # undocumented French behaviours the whole anti-cap split ladder rests on: if
@@ -43,9 +46,20 @@ jobs:
       - name: Build the bundle
         run: pnpm run build
 
-      - name: Upstream canaries (report-only)
-        id: canaries
+      - name: Fetch what the previous run left
+        # How many runs in a row each source has been silent. Best effort: with
+        # none, the streaks start again and nothing closes by mistake.
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for run in $(gh run list --workflow evals.yml --branch main --status completed --limit 5 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$run" --name canary-state --dir "$RUNNER_TEMP/canary" 2>/dev/null; then echo "state from run $run"; exit 0; fi
+          done
+          echo "no previous state"
+
+      - name: Upstream canaries
+        id: canaries
         # Credentials for the connectors that declare a `needsKey`. Every source
         # this skill needs is keyless, so an absent secret is the normal case and
         # the canary reports INCONCLUSIVE rather than red — but a canary that can
@@ -56,15 +70,12 @@ jobs:
         env:
           ULTRAPROSPECT_COMPANIES_HOUSE_KEY: ${{ secrets.ULTRAPROSPECT_COMPANIES_HOUSE_KEY }}
         # pipefail, or the pipe hands back tee's exit code and the canary can
-        # NEVER report a failure — which is how one silently red canary sat in a
-        # green run.
+        # NEVER report a failure. And no `continue-on-error`, which did the same
+        # one level up: seven failed canaries in a row, seven green runs.
         run: |
           set -o pipefail
-          pnpm run eval:network | tee "$RUNNER_TEMP/eval-network.txt"
-
-      - name: The NAF catalogue still matches the register
-        continue-on-error: true
-        run: node scripts/refresh-naf.mjs --check
+          mkdir -p "$RUNNER_TEMP/canary"
+          node evals/run.mjs --suite network --state "$RUNNER_TEMP/canary/state.json" | tee "$RUNNER_TEMP/eval-network.txt"
 
       - name: Publish to the run summary
         if: always()
@@ -76,8 +87,19 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Keep the state for the next run
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: canary-state
+          path: ${{ runner.temp }}/canary/state.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+      # The tracker follows the schedule on main. A run dispatched from a branch
+      # to try a fix neither opens, comments nor closes anything.
       - name: Open an issue when an upstream has drifted
-        if: steps.canaries.outcome == 'failure'
+        if: failure() && steps.canaries.outcome == 'failure' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -85,21 +107,27 @@ jobs:
           RUN="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           gh label create upstream-drift --color FBCA04 --description "A public API this skill parses has changed shape" --force >/dev/null 2>&1 || true
           NUM=$(gh issue list --state open --label upstream-drift --limit 1 --json number --jq '.[0].number // empty')
-          BODY=$(printf '%s\n\n%s\n' \
-            "A weekly upstream canary failed: ${RUN}" \
-            "This is not necessarily a defect here — it may be a transient outage. If it repeats, an API changed shape and the lane that parses it needs updating.")
+          FINDINGS=$(jq -r '.findings[] | "- " + .' "$RUNNER_TEMP/canary/state.json" 2>/dev/null || true)
+          BODY=$(printf '%s\n\n%s\n\n%s\n' \
+            "The weekly upstream canary found something to look at: ${RUN}" \
+            "${FINDINGS:-The canary itself crashed before it could judge any source; read the log.}" \
+            "Each line failed twice in this run while the upstream was answering, or has gone unanswered for several runs in a row. Plain outages are in the run summary and are not listed here.")
           if [ -n "$NUM" ]; then gh issue comment "$NUM" --body "$BODY"; else gh issue create --title "An upstream API has drifted" --label upstream-drift --body "$BODY"; fi
 
-      - name: Close the tracking issue once a run is clean
-        if: steps.canaries.outcome == 'success'
+      - name: Close the tracking issue once every reported source has recovered
+        if: steps.canaries.outcome == 'success' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # Green is not enough: a source that drifted last week and is down this
+          # week has not recovered.
+          if [ "$(jq -r .settled "$RUNNER_TEMP/canary/state.json")" != "true" ]; then echo "a reported source has not answered since"; exit 0; fi
           NUM=$(gh issue list --state open --label upstream-drift --limit 1 --json number --jq '.[0].number // empty')
           if [ -z "$NUM" ]; then exit 0; fi
           gh issue close "$NUM" --comment "Clean again: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
 permissions:
+  actions: read # the previous run's canary-state artifact
   contents: read
   issues: write
