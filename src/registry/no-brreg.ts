@@ -60,9 +60,12 @@ export function toRecord(unit: any): RegistryRecord | undefined {
   // do not go in `tradingNames`.
   const historic: string[] = (unit?.historiskeNavn ?? []).map((h: any) => h?.navn).filter(Boolean);
   const activityCode = unit?.naeringskode1?.kode ?? undefined;
-  // `postadresse` is often a PO box; the business address is what a prospector
-  // can visit and what OSM mapped.
-  const address = addressOf(unit?.beliggenhetsadresse ?? unit?.postadresse);
+  // `postadresse` is often a PO box or absent; the business address is what a
+  // prospector can visit and what OSM mapped. On a company it is called
+  // `forretningsadresse`; `beliggenhetsadresse` is the same thing on a sub-unit.
+  // Reading only the second left the record with no town, and `confirm` then had
+  // nothing to refuse a namesake on: a café in Lærdal was given a company in Moss.
+  const address = addressOf(unit?.forretningsadresse ?? unit?.beliggenhetsadresse ?? unit?.postadresse);
   return {
     connectorId: CONNECTOR_ID,
     id: String(id),
@@ -109,7 +112,7 @@ export const noBrreg: RegistryConnector = {
     const name = query.names.find((n) => n?.trim());
     if (!name) return [];
     const params = new URLSearchParams({ navn: name, size: String(Math.min(20, query.limit ?? 5)) });
-    if (query.postcode) params.set("postadresse.postnummer", query.postcode);
+    if (query.postcode) params.set("forretningsadresse.postnummer", query.postcode);
     const data = await get(`/enheter?${params.toString()}`, true);
     return (data?._embedded?.enheter ?? []).map(toRecord).filter((r: RegistryRecord | undefined): r is RegistryRecord => Boolean(r));
   },
@@ -142,6 +145,11 @@ export const noBrreg: RegistryConnector = {
         name: "Brreg still publishes the company's own website (hjemmeside)",
         ok: typeof unit?.hjemmeside === "string" && unit.hjemmeside.length > 0,
         detail: "if this goes, Norwegian websites have to be found by search like everywhere else",
+      },
+      {
+        name: "Brreg still files a company's address under forretningsadresse",
+        ok: Boolean(unit?.forretningsadresse?.poststed && unit.forretningsadresse.postnummer),
+        detail: "without it a name lookup cannot tell a company from its namesake in another town",
       },
       { name: "Brreg naeringskode1 still resolves to a NACE section", ok: Boolean(rec?.section) },
     ];

@@ -102,6 +102,13 @@ describe("extractPhones", () => {
 });
 
 describe("extractSocials", () => {
+  it("does not take a page builder's own accounts for the company's", () => {
+    // Read off a live Squarespace hotel site, beside the hotel's real accounts.
+    const html = `<html xmlns:fb="http://www.facebook.com/2008/fbml"><a href="http://instagram.com/squarespace"></a>
+      <a href="https://www.linkedin.com/company/squarespace/"></a><a href="https://www.instagram.com/lafoliebarbizon/"></a>`;
+    expect(extractSocials(html, "P7").map((s) => s.value)).toEqual(["https://www.instagram.com/lafoliebarbizon/"]);
+  });
+
   it("keeps a real profile", () => {
     const found = extractSocials('<a href="https://www.instagram.com/lesofficiers.vincennes/">ig</a>', "P1");
     expect(found.map((s) => s.value)).toEqual(["https://www.instagram.com/lesofficiers.vincennes/"]);

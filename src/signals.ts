@@ -170,12 +170,15 @@ export function extractPhones(html: string, pageId: string): SourcedValue[] {
  *   - share buttons, in all their shapes: `facebook.com/sharer/...?u=<our own
  *     url>` and `twitter.com/home?status=<our own url>` — the second one showed
  *     up on a Vincennes pizzeria and was recorded as their Twitter profile;
- *   - the network's own furniture: login, privacy, developer pages.
+ *   - the network's own furniture: login, privacy, developer pages, and the
+ *     `2008/fbml` XML namespace;
+ *   - Squarespace's own accounts, which its templates link to until the owner
+ *     replaces them: a live hotel site carried three beside its real ones.
  * A CSV column headed "social profiles" containing a video id is worse than an
  * empty one — somebody clicks it.
  */
 const NOT_A_PROFILE =
-  /\/(?:sharer|share|intent|embed|watch|shorts|login|signup|home|policies|privacy|legal|about|developers?|plugins?|tr\?id=)\b|[?&](?:u|text|url|status|via)=/i;
+  /\/(?:sharer|share|intent|embed|watch|shorts|login|signup|home|policies|privacy|legal|about|developers?|plugins?|tr\?id=|2008\/fbml|squarespace)\b|[?&](?:u|text|url|status|via)=/i;
 
 /** Social profiles linked from the page. */
 export function extractSocials(html: string, pageId: string): SourcedValue[] {

@@ -535,3 +535,23 @@ describe("the connector table", () => {
     expect(connectorsFor("jp").confirm.map((c) => c.id)).toEqual(["gleif"]);
   });
 });
+
+describe("no-brreg reads the address a company has", () => {
+  // Trimmed from the live answer of 2026-12-22. `beliggenhetsadresse` exists on
+  // sub-units only; a company has `forretningsadresse`, and often no postal one.
+  const kortOgGodt = {
+    organisasjonsnummer: "982575400",
+    navn: "KORT & GODT AS",
+    forretningsadresse: { adresse: ["Skoggata 10"], kommunenummer: "3103", land: "Norge", postnummer: "1530", poststed: "MOSS" },
+    postadresse: null,
+  };
+
+  it("takes the business address, and says which town it is in", () => {
+    expect(brregRecord(kortOgGodt)!.address).toMatchObject({ libelleVoie: "Skoggata 10", codePostal: "1530", commune: "MOSS" });
+  });
+
+  it("prefers it to a post office box", () => {
+    const boxed = { ...kortOgGodt, postadresse: { adresse: ["Postboks 7"], postnummer: "6886", poststed: "LÆRDAL" } };
+    expect(brregRecord(boxed)!.address.codePostal).toBe("1530");
+  });
+});
