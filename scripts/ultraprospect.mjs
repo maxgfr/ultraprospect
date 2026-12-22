@@ -15546,21 +15546,9 @@ var frSirene = {
 };
 
 // src/snapshot.ts
+import * as fs from "fs";
 import { createReadStream as createReadStream2, createWriteStream, linkSync as linkSync2 } from "fs";
-import {
-  closeSync as closeSync3,
-  existsSync as existsSync4,
-  mkdirSync as mkdirSync3,
-  openSync as openSync3,
-  readFileSync as readFileSync6,
-  readdirSync as readdirSync4,
-  renameSync as renameSync2,
-  rmSync as rmSync3,
-  statSync as statSync2,
-  statfsSync,
-  writeFileSync as writeFileSync7,
-  writeSync as writeSync2
-} from "fs";
+import { closeSync as closeSync3, existsSync as existsSync4, mkdirSync as mkdirSync3, openSync as openSync3, readFileSync as readFileSync6, readdirSync as readdirSync4, renameSync as renameSync2, rmSync as rmSync3, statSync as statSync2, writeFileSync as writeFileSync7, writeSync as writeSync2 } from "fs";
 import { createInterface as createInterface2 } from "readline";
 import { Readable } from "stream";
 import { StringDecoder } from "string_decoder";
@@ -16109,8 +16097,8 @@ async function* rowsOf(source2, path) {
 var GB = (bytes) => `${(bytes / 1e9).toFixed(1)} GB`;
 function freeBytesAt(path) {
   try {
-    const fs = statfsSync(path);
-    return fs.bavail * fs.bsize;
+    const disk = fs.statfsSync(path);
+    return disk.bavail * disk.bsize;
   } catch {
     return void 0;
   }
@@ -26198,13 +26186,14 @@ function buildAll(places, manifest, opts = {}) {
   const { kept, optedOut } = splitOptedOut(places);
   const shown = Boolean(opts.includeOptedOut) || bindsOptedOut(manifest);
   if (!shown) places = kept;
-  const optOut = { shown, count: optedOut.length, reasons: optOutReasons(optedOut) };
   const feedback = opts.runDir ? readFeedback(opts.runDir) : void 0;
   if (feedback) places = feedbackSelection(places, feedback);
   const noPeople = Boolean(opts.noPeople) || bindsNoPeople(manifest);
   if (noPeople) places = places.map(withoutPeople);
   const { rows, selection } = selectRows(places, opts);
   places = rows;
+  const objecting = shown ? splitOptedOut(places).optedOut : optedOut;
+  const optOut = { shown, count: objecting.length, reasons: optOutReasons(objecting) };
   const visible = ranked(places).slice(0, HTML_ROW_CAP);
   const ctx = opts.runDir ? { ...collectEvidence(opts.runDir, visible), dossiers: readDossiers(opts.runDir, visible) } : {};
   const files = [

@@ -92,6 +92,16 @@ describe("ingest — the disk it takes", () => {
     await expect(ingestSnapshot(CONNECTOR, real, { freeBytes: 2e9, limit: 2 })).resolves.toMatchObject({ rows: 2 });
   });
 
+  // Node 18.0 to 18.14 have no `statfsSync`: a named import of it is a
+  // SyntaxError before the first line runs, whatever the command.
+  it("asks for the free space without stopping the older Node 18 the package accepts", () => {
+    for (const bundle of ["scripts/ultraprospect.mjs", "skills/ultraprospect/scripts/ultraprospect.mjs"]) {
+      const code = readFileSync(join(import.meta.dirname, "..", bundle), "utf8");
+      expect(code).toContain("statfsSync");
+      expect(code.match(/^import \{[^}]*\bstatfsSync\b[^}]*\} from/m), bundle).toBeNull();
+    }
+  });
+
   it("announces a small index as what it is, not as 0 GB", async () => {
     global.fetch = (async () => new Response(FIXTURE, { status: 200 })) as typeof fetch;
     const notes: string[] = [];

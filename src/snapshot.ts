@@ -44,21 +44,9 @@
 // five million rows: the mapper runs once per snapshot instead of once per query,
 // and a record that repeats its own register number four times costs a gigabyte
 // to say the same thing.
+import * as fs from "node:fs";
 import { createReadStream, createWriteStream, linkSync } from "node:fs";
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-  statfsSync,
-  writeFileSync,
-  writeSync,
-} from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
@@ -438,11 +426,14 @@ export interface IngestOptions {
 
 const GB = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;
 
-/** Undefined where it cannot be read: `statfsSync` came in Node 18.15, and some mounts refuse it. */
+/**
+ * Undefined where it cannot be read: some mounts refuse `statfsSync`, which came
+ * in Node 18.15. Hence `fs.`: importing it by name stops every command on 18.14.
+ */
 function freeBytesAt(path: string): number | undefined {
   try {
-    const fs = statfsSync(path);
-    return fs.bavail * fs.bsize;
+    const disk = fs.statfsSync(path);
+    return disk.bavail * disk.bsize;
   } catch {
     return undefined;
   }

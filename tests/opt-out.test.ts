@@ -155,6 +155,13 @@ describe("render", () => {
     expect(names(run)).not.toContain("Boulangerie Lorbeau");
   });
 
+  it("says they are in the files only when a filter left them there", async () => {
+    const run = await scan();
+    await main(["render", "--run", run, "--include-opted-out", "--min-score", "1"]);
+    expect(readFileSync(join(run, "PROSPECTS.csv"), "utf8")).not.toContain("Lorbeau");
+    for (const file of ["REPORT.md", "index.html"]) expect(readFileSync(join(run, file), "utf8"), file).not.toMatch(/in these files object/);
+  });
+
   it("leaves them out of a run an older version scanned, which kept them in places.json", async () => {
     const run = await scan("--include-opted-out");
     const manifest = json<RunManifest>(run, "manifest.json");

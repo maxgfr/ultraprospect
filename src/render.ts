@@ -118,7 +118,6 @@ export function buildAll(places: readonly Place[], manifest: RunManifest, opts: 
   const { kept, optedOut } = splitOptedOut(places);
   const shown = Boolean(opts.includeOptedOut) || bindsOptedOut(manifest);
   if (!shown) places = kept;
-  const optOut = { shown, count: optedOut.length, reasons: optOutReasons(optedOut) };
   const feedback = opts.runDir ? readFeedback(opts.runDir) : undefined;
   if (feedback) places = feedbackSelection(places, feedback);
   // `--no-people` is a promise about the HANDOVER, not about one column of one
@@ -134,6 +133,9 @@ export function buildAll(places: readonly Place[], manifest: RunManifest, opts: 
   // and the two documents say how many the filter removed.
   const { rows, selection } = selectRows(places, opts);
   places = rows;
+  // "In these files" is said of the files: a filter can have removed them.
+  const objecting = shown ? splitOptedOut(places).optedOut : optedOut;
+  const optOut = { shown, count: objecting.length, reasons: optOutReasons(objecting) };
   // Only the rows the page will show are worth reading evidence for: a quote
   // attached to a company nobody can scroll to is bytes with no reader.
   const visible = ranked(places).slice(0, HTML_ROW_CAP);
