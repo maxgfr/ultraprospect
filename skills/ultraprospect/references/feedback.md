@@ -1,28 +1,16 @@
 # User feedback
 
-Use this branch for actual user decisions, not model inference about fit. Feedback is CLI-only,
-local and separate from `score`, `watch` and raw evidence. It sends no outreach and connects to
-no external CRM.
+For decisions the user made, not for your opinion of the fit. Nothing is sent anywhere.
 
-1. Run `feedback --run <dir>`. Its JSON contains empty `entries` and current `subjects`, each
-   with a `source` object (`placeId`, stable `identity`, SHA-256 snapshot `digest`), name, website
-   and sourced contacts. Select the subject the user actually reviewed.
-2. Copy its whole `source` unchanged into a new entry. Record a unique event `id`, the user's
-   `kind`, nonempty `reason`, `by` attribution and ISO timestamp `at`. Do not invent their view.
-3. Import with `feedback --run <dir> --apply <file>` (or `--apply -` for JSON on stdin).
-   The whole import is validated before one write to `FEEDBACK.json`. Unknown or stale identities,
-   unsupported kinds, missing attribution, foreign contact/site provenance, duplicate IDs within
-   an import and conflicting reused IDs fail. An unchanged event can be reimported idempotently
-   while its source snapshot is still current.
-4. Run `render --run <dir>` again. Inspect CSV, JSON, HTML and report: quarantined rows must be
-   absent; the ledger and raw `places.json` remain. Existing exports are unchanged until rendered.
+1. `feedback --run <RUN>` prints the `subjects`, each with a `source` (`placeId`, `identity`, `digest`).
+2. Write a file with the `source` copied unchanged:
 
 ```json
 {
   "schemaVersion": 1,
   "entries": [{
     "id": "review-2026-09-07-001",
-    "source": {"placeId": "COPY_FROM_SUBJECT", "identity": "COPY_FROM_SUBJECT", "digest": "COPY_FROM_SUBJECT"},
+    "source": {"placeId": "…", "identity": "…", "digest": "…"},
     "kind": "exclude",
     "reason": "Already served by our team",
     "by": "Territory owner",
@@ -31,20 +19,14 @@ no external CRM.
 }
 ```
 
-| Kind | Required subject | Effect on later renders |
+3. `feedback --run <RUN> --apply <file>` checks the whole file, then writes `FEEDBACK.json`. It refuses an unknown or outdated `source`, a missing `by` or `reason`, and a reused `id`.
+4. `render --run <RUN>` again. Older exports do not change by themselves.
+
+| Kind | `subject` | Effect |
 |---|---|---|
-| `wrong-company` | None | Quarantine the company row |
-| `wrong-site` | `field: "website"`, exact current URL as `value`, one website evidence item as `from`; no `lane` | Quarantine the company row, not an invented replacement URL |
-| `wrong-contact` | Contact collection name (`emails`, `phones`, `socials`, `people`) as `field`, exact `value`, `from` and `lane` copied from that contact | Quarantine the company row, not an invented replacement contact |
-| `exclude` | None | Exclude the company row |
-| `useful` | None | Record feedback only; no score mutation |
+| `wrong-company`, `exclude` | none | the company leaves every later render |
+| `wrong-site` | `field: "website"`, its exact URL as `value`, one evidence item as `from` | same |
+| `wrong-contact` | `field` (`emails`, `phones`, `socials`, `people`), and `value`, `from`, `lane` copied from the contact | same |
+| `useful` | none | recorded only; it changes no score and lifts no exclusion |
 
-Exclusions persist across repeated renders and later enrichment of the same run, including an
-OSM row gaining a stronger registry identity. `useful` never cancels earlier negative feedback.
-The ledger deliberately has no automatic unexclude or fact-repair operation. Retain the reason
-and resolve the underlying source separately; do not delete raw evidence to make a correction
-appear proven. A new run is independent unless its feedback is explicitly imported and revalidated.
-
-`FEEDBACK.json` is an audit artifact, not a filtered prospect list: it retains excluded identifiers
-and the user's supplied subject/reason. Raw dossiers and pages likewise remain on disk; exclude
-them from a distribution if that distribution is intended to contain only selected prospects.
+There is no undo. A new run starts without this feedback. `FEEDBACK.json` and the raw run still contain the excluded companies, so share the rendered files only.

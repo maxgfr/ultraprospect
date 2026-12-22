@@ -435,15 +435,14 @@ schema-bound subagent, with no API key. Details:
 
 ## Fanning it out
 
-Three phases spread across subagents — `resolve`, `match` and `dossier`. Each
-gets the model its failure mode deserves, and the question that settles it is
-what still catches the mistake afterwards:
+Three phases can be spread across subagents: `resolve`, `match` and `dossier`.
+What differs is what still catches a mistake afterwards:
 
-| Phase | Model | Because |
-|---|---|---|
-| `resolve` | haiku | Search plus bookkeeping. A mis-tagged hit cannot ship: the engine fetches every URL and keeps it only if the page corroborates THAT place. It is also the phase that fans out widest. |
-| `match` | sonnet | Nothing downstream re-checks a merge. A wrong `merge: true` ships one plausible company holding somebody else's registration, and no gate can see it. |
-| `dossier` | sonnet | `check` catches a citation that does not resolve; it cannot catch a packet that was skimmed. |
+| Phase | What catches a mistake |
+|---|---|
+| `resolve` | The engine fetches every URL and keeps it only if the page corroborates THAT place. |
+| `match` | **Nothing.** A wrong `merge: true` ships one plausible company holding somebody else's registration, so in doubt the answer is `merge: false`. |
+| `dossier` | `check` catches a citation that does not resolve. It cannot catch a packet that was skimmed. |
 
 `enrich` is deliberately NOT a phase. It is I/O against other people's servers,
 and parallelising it multiplies the request rate while the per-host pacing only

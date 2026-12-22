@@ -1,149 +1,62 @@
-# Public tenders — sources, coverage, measured limits
+# Public tenders: find, qualify, draft
 
-Everything here was measured against the live services on 2026-11-02. The
-connector table is `src/tenders/index.ts`; `doctor` probes each source and
-the weekly network eval runs one canary per source.
+`tenders` collects the notices of every source a country has and merges the copies. You judge which calls to answer and draft the answer. Claims about the buyer cite a page, claims about the bidder cite the profile.
 
-## What each source can answer
+## Rules, on top of those in SKILL.md
 
-| Source | Countries | Coverage | Notices | Key |
-|---|---|---|---|---|
-| `fr-boamp` — BOAMP (DILA) on Opendatasoft | FR | **all thresholds** | calls, awards (`titulaire`), corrections, cancellations | none |
-| `de-oeffentlichevergabe` — Bekanntmachungsservice daily OCDS export | DE | **all thresholds** | every eForms notice of the day | none |
-| `gb-fts` — Find a Tender (OCDS) | GB | above threshold | calls, awards, planning | none |
-| `gb-contracts-finder` — Contracts Finder (OCDS) | GB (England) | below threshold | calls, awards | none |
-| `ca-canadabuys` — open tender notices CSV | CA | all (federal) | open calls | none |
-| `us-sam` — SAM.gov opportunities | US | all (federal) | calls, awards, pre-solicitations | **free key**: `ULTRAPROSPECT_SAM_API_KEY` |
-| `us-usaspending` — USAspending awards | US | all (federal) | awards only | none |
-| `au-austender` — AusTender (OCDS) | AU | all (Commonwealth) | **contract notices only** | none |
-| `br-pncp` — PNCP | BR | all | open calls, contracts | none |
-| `ua-prozorro` — Prozorro public API | UA | all | calls, awards | none |
-| `co-secop` — SECOP II on datos.gov.co | CO | all | processes, awards | none |
-| `eu-ted` — TED API v3 | EU-27 + EEA + candidates | **above threshold** | calls, awards, prior information, modifications | none |
-| `ww-worldbank` — World Bank procurement notices | worldwide | one funder's projects | calls, awards, general notices | none |
-| `web` — the web lane | anywhere | what the search reached | calls, corroborated on the page | none |
+1. **Deadline.** Copy it exactly as published. No deadline in the record means "status unknown" until a page you cite gives one. It is never an estimate.
+2. **Nothing about the bidder outside the profile.** No reference, certificate, turnover or headcount from memory or from habit. What the profile cannot meet is a **gap** in `COMPLIANCE.md`: a false declaration can exclude the bidder.
+3. **Documents not read are not read.** Behind a registration wall, `tender` stops: registering is the user's act. The draft says in its first paragraph that it rests on the notice alone.
+4. **Coverage.** The European source (TED) only has contracts above the EU thresholds. `manifest.gaps` names the countries seen only above them, or not at all. Say so in the answer.
+5. **Renewal dates** from `awards` are estimates. Keep the label "estimated from the notice's duration" on the same line.
+6. **A draft is a draft.** The user signs and submits.
 
-Coverage is DECLARED, like a register's `mode`, and the run reports it per lane:
+## The run
 
-- **all** — the national portal: every threshold the law publishes.
-- **above-threshold** — only contracts above the EU (or GPA) thresholds. A
-  country served only by TED is listed in `manifest.gaps` with this coverage,
-  and the report says that its national market below the thresholds is absent.
-- **below-threshold** — Contracts Finder; with Find a Tender the UK is whole.
-- **funded** — the World Bank: notices of projects it finances, never a census.
-- **web** — corroborated pages; coverage is what the search reached.
+1. **Profile.** `tenders --template > profile.json`, filled from what the user said: offer, CPV prefixes, `keywords` per language, countries, `references` (`R1`…), `certifications` (`C1`…), staff, turnover. Leave out what you were not told. Use the words of each market: an English keyword on an Italian portal finds English pages.
+2. **Search.** `tenders --profile profile.json --since 30d --out <dir>`, or `--country fr,be --cpv 72 --keywords …`. Read `truncated` and the `gap:` lines first.
+3. **Countries with a gap.** `tenders --run <RUN> --queries` prints searches for the national portals. Run them with your own web search, tag each hit with its `country`, and give them back with `--web-results hits.json`. The engine keeps a page only if it is a call that matches the profile and is not past its deadline.
+4. **Qualify.** `TENDERS.todo.json` lists the open calls, soonest deadline first, and look-alike `pairs`. Fold your answers with `tenders --run <RUN> --apply verdicts.json`:
+   ```json
+   [{"id": "eu-ted:746837-2026", "decision": "go", "fit": "strong", "why": "… [P2] [profile.offer]", "blockers": [], "cites": ["P2"]},
+    {"pair": ["fr-boamp:26-1", "web:3f2a"], "same": true, "why": "same buyer, object and deadline"}]
+   ```
+   `decision`: `go`, `maybe`, `no-go`. `fit`: `strong`, `possible`, `weak`, `no`. When the summary is not enough, answer `maybe` and read the notice. A requirement you suspect but have not seen is a question in `blockers`, not a refusal.
+5. **Read each go.** `tender --run <RUN> --id <id> --documents` stores the notice and its public documents as `[P#]`. When it stops at a wall, open the buyer's page yourself, without an account: the consultation rules (in France the *règlement de consultation*) are often free to read even when the full file is not, and they hold the conditions that decide a go.
+6. **Draft.** `bid --run <RUN> --id <id>` prints the deadline, the profile, the administrative checklist, both templates and the pages. Write `RESPONSE.md` (one section per award criterion, in order) and `COMPLIANCE.md` where it says. The notice's own list of documents prevails over the checklist.
+7. **Check and render.** `check --run <RUN>` until it exits 0, then `render --run <RUN>`: `TENDERS.csv`, `REPORT.md`, `index.html`.
 
-A country no API serves (`coverage: none` in `gaps`) is reachable only by the
-web lane. `WEB_MARKETS` in `src/tenders/web.ts` gives, per market, the search
-language, its procurement vocabulary, its deadline labels and its portals (as
-search hints — nothing is trusted because of its host).
+`awards --country fr --cpv 72 --since 2y` shows who wins, who buys, at what price, and which contracts come back within `--horizon` months. It marks the winners that object to prospecting: do not propose to approach them. `watch --run <new> --since <old>` lists new calls and moved deadlines. `orchestrate` has the phases `web`, `qualify` and `bid`.
 
-## Measured, not assumed
+Citations: `[P#]` a page of this notice, `[R#]` and `[C#]` the profile's lists, `[profile.<field>]` any other field, `[M]` your reasoning.
 
-- **TED needs no key**, and an unknown field name is a 400 listing all 1 830
-  supported fields — so a field is safe to discover by asking for it.
-  `classification-cpv IN (72000000)` is **hierarchical**: it returns 72250000
-  and 72310000. `FT~(…)` is full-text across language versions. Award notices
-  carry the winners' own identifiers ("609801535", "938 703 626 00011" — SIREN
-  and SIRET) and `duration-period-value-lot` / `-unit-lot`.
-- **TED's `/detail/` page renders in the browser** and serves only its menu to a
-  fetch. `tender` reads the notice PDF in the buyer's language instead
-  (`links.pdf.<LANG>`), which `fetchPage` extracts as text.
-- **TED's `procedure-identifier` is the eForms ContractFolderID** — the same
-  UUID as BOAMP's `contractfolderid` and the German `tender.id`. That is the
-  exact key `tenders` de-duplicates on. Publication numbers never join:
-  TED's "722908-2026" and Find a Tender's "103248-2026" look alike.
-- **TED serves document URLs HTML-escaped** (`&amp;type=DCE`). Decoded on read.
-- **BOAMP has no CPV column.** The CPV is inside `donnees`, the notice as JSON:
-  eForms for the European ones (`famille: JOUE`), the national forms' own schema
-  for the rest. Measured on 40 of each: 38 FNS calls carry one, every DSP does,
-  no MAPA does. So keywords are sent upstream (`search(objet, …)`), and a
-  CPV-only filter cannot judge a MAPA notice — it is dropped, not waved through.
-  Pass keywords too when below-threshold calls matter.
-- **A national award rarely names its winner in a field.** On an FNS award the
-  result is a sentence the buyer typed; it is in the notice's `description`, and
-  `awards` does not count it as a supplier. Read it there and quote it.
-- **Opendatasoft refuses `offset + limit > 10000`** with a 400. A wider query is
-  reported truncated.
-- **The German daily export publishes NO `tenderPeriod`** — no submission
-  deadline. A German national notice is "status unknown" unless its TED copy
-  (merged by procedure id) or its own page gives one. Today's export does not
-  exist yet (HTTP 400); the lane stops at yesterday. ~1 000 notices a day,
-  1.8 MB zipped; a query downloads at most 31 days.
-- **AusTender's API exposes contract notices only**: every release on
-  2026-10-01 carried `tag: ["contract"]`. Ask `awards`, never open calls.
-- **SAM.gov answers 404, not 401, without a key.**
-- **USAspending's `time_period` filters on ACTION date**: an award started in
-  2014 and modified in 2026 comes back for a 2026 window. Only awards that
-  STARTED in the window are kept.
-- **The keyless search engines are often blocked** (DuckDuckGo anti-bot 202,
-  Mojeek 403). `--engine-search` says "blocked, not empty". The agent's own web
-  search is the real web lane.
-- **A buyer platform links its own help files.** marches-publics.info's DCE page
-  links `depot-pli.pdf` — a platform guide — above a login form ("POUR RETIRER
-  UN DCE, VOUS DEVEZ VOUS IDENTIFIER"). `tender` keeps a document only when its
-  text names the notice, the buyer, or enough of the title, and records the wall
-  as `documentsAccess: "registration"`.
+## Sources
 
-## The profile
-
-`profile.json` is the bidder's evidence, citable like a page:
-
-| Cite | Backed by |
+| Source | Covers |
 |---|---|
-| `[R1]`, `[R2]` … | `references[]` — past contracts: client, year, scope, value |
-| `[C1]` … | `certifications[]` — name, issuer, validity |
-| `[profile.offer]`, `[profile.staff]`, `[profile.turnover]`, `[profile.capacity]` … | any other field |
+| `eu-ted` | EU, EEA and candidate countries, above the thresholds |
+| `fr-boamp` | France, all amounts |
+| `de-oeffentlichevergabe` | Germany, all amounts |
+| `gb-fts`, `gb-contracts-finder` | UK above the thresholds; England below |
+| `us-sam`, `us-usaspending` | US federal calls (free key, `ULTRAPROSPECT_SAM_API_KEY`); awards only |
+| `ca-canadabuys`, `br-pncp`, `ua-prozorro`, `co-secop` | Canada (federal), Brazil, Ukraine, Colombia |
+| `au-austender` | Australia: signed contracts only, so use `awards` |
+| `ww-worldbank` | projects the World Bank finances |
+| `web` | what your searches found, confirmed on the page |
 
-`tenders --template` prints a blank one. `keywords` is per language and is
-the user's own vocabulary — the engine ships none and translates nothing.
+- **France:** a notice below the thresholds often has no CPV code, and a search by CPV alone drops it. Pass keywords too. A BOAMP hour marked `+00:00` is UTC on some notices and already Paris time on others, so read as UTC it can be an hour late: take the hour from the notice's own page. On many national awards the winner is only named in the notice's `description`.
+- **Germany:** the daily export gives no submission deadline. The notice page or its TED copy may. A query reads at most 31 days.
+- A CPV prefix includes everything under it. A very wide query is reported as truncated.
 
-## Verdicts
+## What fails the check
 
-```json
-[
-  {"id": "eu-ted:746837-2026", "decision": "go", "fit": "strong", "why": "CATALA development is the core offer [P2] [profile.offer]", "blockers": [], "cites": ["P2"]},
-  {"id": "fr-boamp:26-105228", "decision": "no-go", "fit": "no", "why": "training services, outside the offer [P1]"},
-  {"pair": ["fr-boamp:26-1", "web:3f2a…"], "same": true, "why": "same buyer, object and deadline"}
-]
-```
-
-`decision` is `go`, `maybe` or `no-go`; `fit` is `strong`, `possible`, `weak` or
-`no`. A malformed verdict, an unknown id, or a `go` on an expired call makes
-`tenders --apply` exit 1 and names it.
-
-## Gate rules on a tenders run
-
-| Rule | Fails when |
+| Rule | Meaning |
 |---|---|
-| `citation-unresolved` / `citation-foreign` | a `[P#]` no page has, or a page of another notice |
-| `reference-unknown` | a `[R#]`, `[C#]` or `[profile.x]` the profile does not hold |
-| `claim-uncited` | a factual paragraph with no `[P#]`, no profile id and no `[M]` |
-| `bid-claim-unsourced` | a first-person claim with a number, a certification or a reference, and no profile id |
-| `deadline-mismatch` | a deadline line whose date differs from the notice's, or an uncited one when the notice has none |
-| `deadline-passed` | a `go` on a call whose deadline has passed |
-| `award-forecast-unlabelled` | a re-tender / renewal date without "estimated" on the same line |
-| `bid-orphan`, `page-missing` | a `bids/` directory with no notice; a stored page deleted |
+| `citation-unresolved`, `citation-foreign`, `page-missing` | a page that does not exist, belongs to another notice, or was deleted |
+| `reference-unknown` | an `[R#]`, `[C#]` or `[profile.x]` the profile does not hold |
+| `claim-uncited`, `bid-claim-unsourced` | a fact with no source, or a claim about the bidder without a profile id |
+| `deadline-mismatch`, `deadline-passed` | a date that differs from the notice; a `go` on a closed call |
+| `award-forecast-unlabelled` | a renewal date without "estimated" |
+| `bid-orphan` | a draft for a notice that is not in the run |
 
-Warnings: `run-truncated`, `coverage-gap` (per country), `documents-not-read`,
-`compliance-missing`, `no-bids`.
-
-## Awards
-
-`awards` keys suppliers on their identifier first (a French SIRET is folded to
-its SIREN, so one company with several sites is one winner) and never merges on
-a fuzzy name: name-only suppliers that look like an identified one are listed
-under "Names to confirm". Wins count distinct notices — a framework of twelve
-lots is one win. A re-tender window is the award date plus the published
-duration, minus 12 to 6 months, labelled "estimated from the notice's duration";
-a row without a published duration gets no window. The top 15 identified
-winners are confirmed with `verifyId` against their country's register
-connectors; skip it with `--no-registry`.
-
-## Administrative checklists
-
-`src/tenders/checklists.ts` — France (DC1/DC2 or DUME, URSSAF, Kbis…), Germany
-(EEE, PQ…), the UK (Procurement Act 2023, Central Digital Platform, PSQ), the US
-(SAM/UEI, FAR), Canada, Australia, Brazil, and the ESPD for any EU member state.
-Each names its official source. A reminder only: the notice's own list governs,
-and a jurisdiction with no entry gets none borrowed from another.
+The warnings `coverage-gap`, `documents-not-read`, `compliance-missing` and `run-truncated` go into your answer.
