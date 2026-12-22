@@ -578,6 +578,7 @@ export function createAdapter(): McpAdapter {
                 // What minScore / minFit removed from every file above.
                 selection: outcome.selection,
                 optOut: outcome.optOut,
+                withheldDossiers: outcome.withheldDossiers,
               },
               null,
               2,

@@ -26,8 +26,12 @@ import { emptyManifest, licencesFor, writeJson, writePlaces, writeRunManifest } 
 import { loadFixture } from "./fixture.js";
 import { laneGateRefusal, legalFormGateRefusal, parseCategories, sizeGateRefusal } from "./category.js";
 import { naceSection } from "./classification/nace.js";
-import { OPTED_OUT_FILE, optOutReasons, splitOptedOut } from "./opt-out.js";
+import { markDeclaredObjectors, OPTED_OUT_FILE, optOutReasons, splitOptedOut } from "./opt-out.js";
 import { firstText } from "./util.js";
+
+const REPLAYED = "replayed from a fixture";
+/** A fixture recorded before coverage was: a lane that had failed looks like one that found less. */
+const REPLAYED_BLIND = `${REPLAYED} that does not say whether the lane was complete`;
 
 export interface ScanFilters {
   /** OSM catalogue groups to keep. Empty means every group. */
@@ -189,8 +193,16 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
   const selection = connectorsFor(target.countryCode, { only: opts.registryIds, ctx });
   if (replay) {
     note(`fixture: replaying a recorded sweep from ${opts.fixture}`);
-    lanes.push({ lane: "osm", requested: 0, returned: replay.osm.length, truncated: false, reason: "replayed from a fixture", partitions: 1 });
-    if (replay.registry.length > 0 || selection.sweep) {
+    if (replay.lanes) {
+      // What each lane covered when it was recorded, an outage included.
+      for (const lane of replay.lanes) {
+        const reason = lane.reason?.includes(REPLAYED) ? lane.reason : [lane.reason, REPLAYED].filter(Boolean).join(" — ");
+        lanes.push({ ...lane, returned: lane.lane === "osm" ? replay.osm.length : replay.registry.length, reason });
+      }
+    } else lanes.push({ lane: "osm", requested: 0, returned: replay.osm.length, truncated: false, reason: REPLAYED_BLIND, partitions: 1 });
+    if (replay.lanes) {
+      // Said above.
+    } else if (replay.registry.length > 0 || selection.sweep) {
       lanes.push({
         lane: "registry",
         mode: "sweep",
@@ -198,7 +210,7 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
         requested: 0,
         returned: replay.registry.length,
         truncated: false,
-        reason: "replayed from a fixture",
+        reason: REPLAYED_BLIND,
         partitions: 1,
       });
     } else {
@@ -352,6 +364,8 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
   // entry says so in words a report can print verbatim.
   let records: RegistryRecord[] = replay?.registry ?? [];
   let sweepConnectorId = replay?.connectorId;
+  // Not in `records`, but a shopfront can declare the number of one.
+  let withheld: { connectorId: string; id: string; establishmentId: string }[] = [];
   const bogus = unknownConnectorIds(opts.registryIds);
   if (bogus.length) note(`--registry: no connector is called ${bogus.join(", ")} — run \`doctor\` for the list`);
   for (const { connector, availability } of selection.unavailable) {
@@ -377,6 +391,7 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
     );
     timings.registry = Date.now() - t0;
     records = result.records;
+    withheld = (result.withheld ?? []).map((siret) => ({ connectorId: connector.id, id: siret.slice(0, 9), establishmentId: siret }));
     sweepConnectorId = connector.id;
     for (const n of result.notes) notes.push(n);
     lanes.push(result.coverage);
@@ -406,14 +421,15 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
   // to declare as unmatched; an empty lane must not erase identifiers.
   const refConnectorId = sweepConnectorId ?? selection.sweep?.id;
   const refKeys = refConnectorId ? (connectorById(refConnectorId)?.osmRefKeys ?? []) : [];
-  const { merged, undecided, declared, unlocated } = matchLanes(pois, records, refKeys);
+  const { merged, undecided, declared, alsoMatched, unlocated } = matchLanes(pois, records, refKeys);
   const registryWithCoordinates = records.length - unlocated.length;
   const registryLane = lanes.find((lane) => lane.lane === "registry");
   if (registryLane) registryLane.withCoordinates = registryWithCoordinates;
   if (registryLane && records.length > 0 && registryWithCoordinates === 0) {
     const explanation = `None of its ${records.length} records carries coordinates, so the scored fusion could not run: merged is 0 by construction, not because nothing matched.`;
     const existing = registryLane.reason?.trim();
-    registryLane.reason = existing ? `${existing}${/[.!?]$/.test(existing) ? "" : "."} ${explanation}` : explanation;
+    // A recorded lane already carries it.
+    if (!existing?.includes(explanation)) registryLane.reason = existing ? `${existing}${/[.!?]$/.test(existing) ? "" : "."} ${explanation}` : explanation;
   }
   for (const [recordId, decision] of merged) {
     if (decision.note) note(`match: osm:${decision.osmId} ↔ ${recordId}: ${decision.note}`);
@@ -480,6 +496,14 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
   // ---- Objections to prospecting ------------------------------------------
   // After fusion, not before: dropping the register record alone would leave the
   // shopfront OSM saw in the list, with nothing to say its owner had objected.
+  markDeclaredObjectors(places, [...records, ...withheld.map((w) => ({ ...w, prospectingOptOut: true, prospectingOptOutBasis: "diffusion" as const }))]);
+  const byKey = new Map(records.map((r) => [recordKey(r), r]));
+  for (const { osmId, recordId } of alsoMatched) {
+    const place = poiPlaces.get(osmId);
+    const record = byKey.get(recordId);
+    if (!place || place.registry || record?.prospectingOptOut !== true) continue;
+    place.objectingCompany ??= { connectorId: record.connectorId, id: record.id, basis: record.prospectingOptOutBasis, how: "same-shopfront" };
+  }
   let optedOut: Place[] = [];
   if (!opts.includeOptedOut) {
     const split = splitOptedOut(places);

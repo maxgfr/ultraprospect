@@ -144,6 +144,8 @@ export interface SireneResult {
   records: RegistryRecord[];
   coverage: LaneCoverage;
   notes: string[];
+  /** Establishments left out: the person behind each opposed its publication. */
+  withheld: string[];
 }
 
 interface PageOutcome {
@@ -681,6 +683,7 @@ export async function fetchSirene(query: SireneQuery, opts: SireneOptions = {}):
   return {
     records,
     notes,
+    withheld: [...withheld],
     coverage: {
       lane: "registry",
       mode: "sweep",

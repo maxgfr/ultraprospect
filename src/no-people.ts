@@ -9,7 +9,7 @@
 //
 // So the choice is recorded where every stage already looks — the manifest —
 // and the stages that can bring a person into the run ask this file first.
-import { readManifest } from "./engine.js";
+import { escapeRegExp, readManifest } from "./engine.js";
 import type { RegistryRecord } from "./registry/types.js";
 import type { Place, RunManifest } from "./types.js";
 
@@ -28,10 +28,28 @@ export function withoutOfficers(record: RegistryRecord): RegistryRecord {
   return record.officers.length ? { ...record, officers: [] } : record;
 }
 
-/** A copy of the place with no named individual on it: no officers, no people read off a page. */
+/** The names a place's own record holds, longest first so that a full name goes before a part of it. */
+function namesOn(place: Place): string[] {
+  const officers = (place.registry?.officers ?? []).flatMap((o) =>
+    o.denomination ? [] : [`${o.prenoms ?? ""} ${o.nom ?? ""}`, `${o.nom ?? ""} ${o.prenoms ?? ""}`],
+  );
+  return [...place.contacts.people.map((p) => p.value), ...officers]
+    .map((n) => n.trim())
+    .filter((n) => n.includes(" "))
+    .sort((a, b) => b.length - a.length);
+}
+
+/** `text` with every one of those names masked, whatever its case. */
+function maskNames(text: string | undefined, names: readonly string[]): string | undefined {
+  return names.reduce<string | undefined>((t, name) => t?.replace(new RegExp(escapeRegExp(name), "giu"), "[name removed]"), text);
+}
+
+/** A copy of the place with no named individual on it: no officers, no people read off a page, no such name in the verdict. */
 export function withoutPeople(place: Place): Place {
+  const names = namesOn(place);
   return {
     ...place,
+    ...(place.score ? { score: { ...place.score, why: maskNames(place.score.why, names), angle: maskNames(place.score.angle, names) } } : {}),
     registry: place.registry ? withoutOfficers(place.registry) : place.registry,
     contacts: { ...place.contacts, people: [] },
   };

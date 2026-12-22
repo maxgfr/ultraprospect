@@ -202,6 +202,8 @@ export interface SweepResult {
   records: RegistryRecord[];
   coverage: LaneCoverage;
   notes: string[];
+  /** Establishment numbers left out because the person behind each opposed its publication. */
+  withheld?: string[];
 }
 
 /**

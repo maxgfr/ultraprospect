@@ -15,8 +15,10 @@ import { buildHtml, HTML_ROW_CAP } from "./html.js";
 import { buildReport } from "./report.js";
 import { ranked } from "./score.js";
 import { feedbackSelection, readFeedback } from "./feedback.js";
-import { bindsOptedOut, type OptOutSummary, optOutOf, optOutReasons, readOptedOut, splitOptedOut } from "./opt-out.js";
+import { bindsOptedOut, type OptOutSummary, markDeclaredObjectors, optOutOf, optOutReasons, readOptedOut, splitOptedOut } from "./opt-out.js";
 import { bindsNoPeople, withoutPeople } from "./no-people.js";
+import { readJsonSafe } from "./engine.js";
+import type { RegistryRecord } from "./registry/types.js";
 import type { Place, RunManifest } from "./types.js";
 
 export { buildReport } from "./report.js";
@@ -77,6 +79,8 @@ export interface RenderOutcome {
   selection?: RowSelection;
   /** The companies that object to prospecting: how many, why, and whether they are in the files. */
   optOut: OptOutSummary;
+  /** Dossiers left out of the page by `--no-people`. */
+  withheldDossiers: number;
 }
 
 export interface RenderOptions extends CsvOptions {
@@ -114,7 +118,11 @@ function readDossiers(runDir: string, places: readonly Place[]): Map<string, str
 export function buildAll(places: readonly Place[], manifest: RunManifest, opts: RenderOptions = {}): RenderOutcome {
   // Everything the run knows, then the objections taken out of it: a run scanned
   // before they were set aside still has them in places.json.
-  if (opts.runDir) places = [...places, ...readOptedOut(opts.runDir)];
+  if (opts.runDir) {
+    places = [...places, ...readOptedOut(opts.runDir)];
+    const filed = readJsonSafe(join(opts.runDir, "registry.json"));
+    if (Array.isArray(filed)) markDeclaredObjectors(places, filed as RegistryRecord[]);
+  }
   const { kept, optedOut } = splitOptedOut(places);
   const shown = Boolean(opts.includeOptedOut) || bindsOptedOut(manifest);
   if (!shown) places = kept;
@@ -139,7 +147,10 @@ export function buildAll(places: readonly Place[], manifest: RunManifest, opts: 
   // Only the rows the page will show are worth reading evidence for: a quote
   // attached to a company nobody can scroll to is bytes with no reader.
   const visible = ranked(places).slice(0, HTML_ROW_CAP);
-  const ctx = opts.runDir ? { ...collectEvidence(opts.runDir, visible), dossiers: readDossiers(opts.runDir, visible) } : {};
+  const dossiers = opts.runDir ? readDossiers(opts.runDir, visible) : new Map<string, string>();
+  // Free text cannot be stripped of names nobody listed, so `--no-people` leaves
+  // out the dossiers and the page quotes rather than ship whoever they mention.
+  const ctx = opts.runDir && !noPeople ? { ...collectEvidence(opts.runDir, visible), dossiers } : {};
 
   const files = [
     { path: "PROSPECTS.csv", content: toCsv(places, opts) },
@@ -155,8 +166,9 @@ export function buildAll(places: readonly Place[], manifest: RunManifest, opts: 
     { path: "REPORT.md", content: buildReport(places, manifest, { selection, optOut }) },
     { path: "index.html", content: buildHtml(places, manifest, { ...ctx, selection, optOut }) },
   ];
-  if (feedback?.entries.length) files.push({ path: "FEEDBACK.json", content: JSON.stringify(feedback, null, 2) + "\n" });
+  // The user's own notes, free text too. The run keeps its copy.
+  if (feedback?.entries.length && !noPeople) files.push({ path: "FEEDBACK.json", content: JSON.stringify(feedback, null, 2) + "\n" });
   const privacy = noPeople ? undefined : buildPrivacyNote(places, manifest);
   if (privacy) files.push({ path: "PRIVACY.md", content: privacy });
-  return { files, selection, optOut };
+  return { files, selection, optOut, withheldDossiers: noPeople ? dossiers.size : 0 };
 }

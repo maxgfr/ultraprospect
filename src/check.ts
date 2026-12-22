@@ -24,7 +24,7 @@
 // themselves once told.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { readJsonSafe } from "./engine.js";
+import { escapeRegExp, readJsonSafe } from "./engine.js";
 import { dossierPathFor } from "./dossier.js";
 import { poiContacts } from "./overpass.js";
 import { pageDirFor } from "./pages.js";
@@ -187,6 +187,32 @@ function normalizeForSearch(s: string): string {
   return foldAccents(s)
     .toLowerCase()
     .replace(/[\s.()-]/g, "");
+}
+
+const CONTACT_SEPARATOR = "[\\s.()-]*";
+
+/**
+ * Whether a page holds this value WHOLE.
+ *
+ * The end of `marie.jean.dupont@…` reads as `jean.dupont@…`, an address nobody
+ * published, and the last digits of a phone number as another number. A person
+ * is the same: "Jean Dupont" is not somebody "Marie-Jean Dupont" names.
+ */
+function holdsWhole(kind: string, text: string, value: string): boolean {
+  if (kind === "email") {
+    const address = new RegExp(`(?<![\\p{L}\\p{N}_.+%-]|[\\p{L}\\p{N}]')${escapeRegExp(value)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, "iu");
+    return address.test(text);
+  }
+  if (kind === "phone") {
+    const wanted = normalizeForSearch(value);
+    return (text.match(/\+?\(?\+?\d(?:[^\S\n]|[\d.()-])*/g) ?? []).some((number) => normalizeForSearch(number) === wanted);
+  }
+  if (kind === "person") {
+    const letters = [...normalizeForSearch(value)].map(escapeRegExp).join(CONTACT_SEPARATOR);
+    return new RegExp(`(?<![\\p{L}\\p{N}]|\\p{L}-)${letters}(?![\\p{L}\\p{N}]|-\\p{L})`, "u").test(foldAccents(text).toLowerCase());
+  }
+  // A term is searched for inside longer words on purpose: German compounds.
+  return normalizeForSearch(text).includes(normalizeForSearch(value));
 }
 
 /** Every email address in a text, whole and lowercased. */
@@ -374,7 +400,7 @@ export function runCheck(input: CheckInput): CheckReport {
         );
         continue;
       }
-      if (!searchable(item.from, text).includes(normalizeForSearch(item.value))) {
+      if (!searchable(item.from, text).includes(normalizeForSearch(item.value)) || !holdsWhole(item.kind, text, item.value)) {
         err(
           "contact-not-on-page",
           `${place.id} · ${item.kind} ${item.value}`,

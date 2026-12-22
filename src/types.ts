@@ -255,6 +255,13 @@ export interface Place {
     /** Free text: the German registry court, the reason nothing was disclosed. */
     note?: string;
   }>;
+  /**
+   * The company this place belongs to objects to prospecting, although its
+   * register record is not attached here: the place declares the company's
+   * number, or it is a second mapping of a shopfront that carries the record.
+   * `src/opt-out.ts` fills it.
+   */
+  objectingCompany?: { connectorId: string; id: string; basis?: RegistryRecord["prospectingOptOutBasis"]; how: "declared-id" | "same-shopfront" };
   /** How the register record got attached, and what backs it. */
   registryEvidence?: {
     mode: RegistryMode;

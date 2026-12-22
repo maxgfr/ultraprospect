@@ -253,6 +253,8 @@ export interface MatchOutcome {
   undecided: MatchCandidate[];
   /** Every valid OSM identifier read, including ones absent or ambiguous in this run. */
   declared: DeclaredIdentifier[];
+  /** Shopfronts that match, as surely as a merge, a record already attached to another one. */
+  alsoMatched: { osmId: string; recordId: string }[];
   /** Register records that scored fusion cannot consider because they carry no coordinates. */
   unlocated: RegistryRecord[];
 }
@@ -403,7 +405,6 @@ export function matchLanes(pois: readonly OsmPoi[], records: readonly RegistryRe
     let mine: PoiNames | undefined;
     const poiSide = () => (mine ??= poiNames(poi));
     for (const rec of nearby(index, poi.lat, poi.lon)) {
-      if (usedRec.has(recordKey(rec))) continue;
       const s = scorePrepared(poi, rec, poiSide, () => namesOf(rec));
       if (s.score >= MERGE_LOW) scored.push({ poi, rec, s });
     }
@@ -412,10 +413,15 @@ export function matchLanes(pois: readonly OsmPoi[], records: readonly RegistryRe
 
   const merged = new Map(identifiers.merged);
   const undecided: MatchCandidate[] = [];
+  const alsoMatched: MatchOutcome["alsoMatched"] = [];
 
   for (const { poi, rec, s } of scored) {
     const key = recordKey(rec);
-    if (usedPoi.has(poi.id) || usedRec.has(key)) continue;
+    if (usedPoi.has(poi.id)) continue;
+    if (usedRec.has(key)) {
+      if (s.score >= MERGE_HIGH) alsoMatched.push({ osmId: poi.id, recordId: key });
+      continue;
+    }
     if (s.score >= MERGE_HIGH) {
       // The score is recorded, never flattened to 1. A merge at 0.74 carried by
       // a street number alone and a merge at 0.98 on an exact name are both
@@ -432,7 +438,7 @@ export function matchLanes(pois: readonly OsmPoi[], records: readonly RegistryRe
     }
   }
 
-  return { merged, undecided, declared: identifiers.declared, unlocated };
+  return { merged, undecided, declared: identifiers.declared, alsoMatched, unlocated };
 }
 
 export function buildMatchTodo(undecided: readonly MatchCandidate[]): MatchTodo {
