@@ -19,7 +19,7 @@ import {
 } from "./commands.js";
 import { emitTenderOrchestration } from "./orchestrate.js";
 import { PROFILE_TEMPLATE } from "./profile.js";
-import { readTenders, resolveTenderRun } from "./run.js";
+import { gapMeaning, readTenders, resolveTenderRun } from "./run.js";
 import type { WebHit } from "./web.js";
 
 export interface Io {
@@ -153,14 +153,18 @@ export async function cmdTenders(values: Record<string, string>, bools: Readonly
     `  kept         ${m.tenderCounts.kept}  (${m.tenderCounts.mergedDuplicates} duplicate(s) merged by procedure id, ${m.tenderCounts.pairs} look-alike pair(s) left to judge)`,
   );
   io.say(`  open calls   ${m.tenderCounts.open}`);
-  if (m.truncated) io.say("  ⚠ TRUNCATED — at least one source stopped short; the report leads with it.");
-  for (const g of m.gaps)
-    io.say(
-      `  gap: ${g.country.toUpperCase()} — ${g.coverage === "none" ? "no API source; the web lane is the only way in" : "above-threshold only; the national market below is not here"}`,
-    );
+  if (m.truncated) {
+    io.say("  ⚠ TRUNCATED — at least one source stopped short or was not asked; the report leads with it.");
+    for (const l of m.lanes.filter((l) => l.truncated)) io.say(`      ${l.connectorId}: ${l.reason ?? "stopped short"}`);
+  }
+  for (const g of m.gaps) io.say(`  gap: ${g.country.toUpperCase()} — ${gapMeaning(g)}`);
   for (const p of r.profileProblems) io.say(`  profile: ${p}`);
   io.say("");
   if (m.gaps.length) io.say(`next: ultraprospect tenders --run ${r.runDir} --queries      # the web lane for the gaps`);
+  if (!m.tenderCounts.kept && (m.truncated || !m.lanes.length)) {
+    io.say("tenders: no notice, and not every source answered: this is not an empty market.");
+    return EXIT_FAILURE;
+  }
   io.say(`next: ultraprospect orchestrate --run ${r.runDir} --phase qualify`);
   return EXIT_OK;
 }
@@ -223,10 +227,13 @@ export async function cmdAwards(values: Record<string, string>, bools: ReadonlyS
       onProgress: io.say,
     }),
   );
+  const { truncated, gaps } = r.manifest;
   if (bools.has("json"))
     io.out(
       jsonLine({
         run: r.runDir,
+        truncated,
+        gaps,
         suppliers: r.analysis.suppliers.slice(0, 50),
         buyers: r.analysis.buyers.slice(0, 50),
         upcoming: r.analysis.upcoming,
@@ -236,10 +243,15 @@ export async function cmdAwards(values: Record<string, string>, bools: ReadonlyS
     );
   else io.out(r.path);
   io.say("");
+  if (truncated) io.say("  ⚠ TRUNCATED — at least one source stopped short or was not asked; AWARDS.md leads with it.");
   io.say(`  ${r.analysis.rows.length} award row(s) · ${r.analysis.suppliers.length} supplier(s) · ${r.analysis.buyers.length} buyer(s)`);
   io.say(`  ${r.analysis.upcoming.length} contract(s) likely back on the market within the horizon (estimated from the notice's duration)`);
   io.say(`  ${r.analysis.withoutDuration} row(s) publish no duration — no window drawn, none guessed`);
   if (r.identities.length) io.say(`  ${r.identities.filter((i) => i.connectorId).length}/${r.identities.length} top winner(s) confirmed against a register`);
+  if (!r.analysis.rows.length && truncated) {
+    io.say("awards: no award, and not every source answered: this is not an empty market.");
+    return EXIT_FAILURE;
+  }
   return EXIT_OK;
 }
 

@@ -15,7 +15,7 @@ import { bidDirFor } from "./bid.js";
 import { type BidderProfile, profileCitations } from "./profile.js";
 import type { TenderManifest } from "./run.js";
 import type { Tender } from "./types.js";
-import { type DateOrder, dayOf, deadlinePassed, numericDays } from "./util.js";
+import { type DateOrder, dayOf, deadlinePassed, numericDays, sameMoment } from "./util.js";
 import { dateOrderFor } from "./web.js";
 
 const PROFILE_CITE = /\[((?:R|C)\d+|profile\.[a-zA-Z0-9_.]+)\]/g;
@@ -49,6 +49,25 @@ export function profileFromRun(runDir: string): BidderProfile | undefined {
 function datesOn(line: string, order: DateOrder): string[] {
   const out: string[] = [];
   for (const m of line.matchAll(DATE)) out.push(...(m[1] ? [m[1]] : numericDays(m[2]!, m[3]!, m[4]!, order)));
+  return out;
+}
+
+const ZONE = String.raw`(?:\(?(?:UTC|GMT)?\s?([+-]\d{1,2}(?::?\d{2})?)|\(?(Z|UTC|GMT|CEST|CET|MESZ|MEZ)\b)`;
+const CLOCK = String.raw`(\d{1,2})(?:(?:[:h]\s?|\.(?=\d{2}\s?Uhr))(\d{2})(?::\d{2}(?:\.\d+)?)?|\s?(?=h\b|Uhr|[ap]\.?m\b))\s?(h\b|Uhr|[ap]\.?m\b\.?)?\s?${ZONE}?`;
+const DAY = String.raw`\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4}`;
+
+/** Every day a line states with the clock time written beside it, after it ("30/01 à 12h00") or before ("by 12:00 on"). */
+function momentsOn(line: string, order: DateOrder): { day: string; time: string; zone?: string }[] {
+  const out: { day: string; time: string; zone?: string }[] = [];
+  const read = (days: string, h: string, min: string | undefined, half: string | undefined, zone: string | undefined) => {
+    let hour = Number(h);
+    if (/^p/i.test(half ?? "") && hour < 12) hour += 12;
+    if (/^a/i.test(half ?? "") && hour === 12) hour = 0;
+    if (hour > 24 || Number(min ?? 0) > 59) return;
+    for (const day of datesOn(days, order)) out.push({ day, time: `${String(hour).padStart(2, "0")}:${min ?? "00"}`, zone });
+  };
+  for (const m of line.matchAll(new RegExp(`(${DAY})(?:T|[^\\d\\n]{1,24}?)${CLOCK}`, "gi"))) read(m[1]!, m[2]!, m[3], m[4], m[5] ?? m[6]);
+  for (const m of line.matchAll(new RegExp(`(?<![\\d:T.-])${CLOCK}[^\\d\\n]{1,12}(${DAY})`, "gi"))) read(m[6]!, m[1]!, m[2], m[3], m[4] ?? m[5]);
   return out;
 }
 
@@ -152,7 +171,24 @@ export function runTenderCheck(input: {
         for (const [i, line] of text.split("\n").entries()) {
           if (!DEADLINE_WORDS.test(line)) continue;
           const dates = datesOn(line, dateOrderFor(t.country));
-          if (!dates.length) continue;
+          if (!dates.length) {
+            if (day && /\b20\d{2}\b/.test(line))
+              warn(
+                "deadline-unread",
+                `${rel}:${i + 1}`,
+                `a deadline written in words was not compared with the notice's ${t.deadline}. Write it as the notice does.`,
+              );
+            continue;
+          }
+          const compared = momentsOn(line, dateOrderFor(t.country)).map((at) => ({ ...at, same: t.deadline ? sameMoment(t.deadline, at.day, at) : undefined }));
+          if (compared.some((at) => at.same)) continue;
+          // On the deadline's own day: another date on the line, a site visit say, keeps its own hour.
+          if (compared.some((at) => at.day === day && at.same === false))
+            err(
+              "deadline-mismatch",
+              `${rel}:${i + 1}`,
+              `states ${compared.map((at) => `${at.day} ${at.time}${at.zone ?? ""}`).join(", ")} as the deadline; the notice publishes ${t.deadline}. Write the time as the notice does, or with its UTC offset.`,
+            );
           if (day && !dates.includes(day))
             err("deadline-mismatch", `${rel}:${i + 1}`, `states ${dates.join(", ")} as the deadline; the notice publishes ${t.deadline}.`);
           if (!day && !citationRe().test(line))
@@ -196,9 +232,11 @@ export function runTenderCheck(input: {
     warn(
       "coverage-gap",
       g.country,
-      g.coverage === "none"
-        ? "no API source serves this country: only the web lane can see its market."
-        : "only an above-threshold source served this country: contracts below the EU thresholds are not in this run.",
+      g.reason
+        ? `the source that serves this country was not asked: ${g.reason}`
+        : g.coverage === "none"
+          ? "no API source serves this country: only the web lane can see its market."
+          : "only an above-threshold source served this country: contracts below the EU thresholds are not in this run.",
     );
   }
   if (!dirs.length) warn("no-bids", "bids/", "no bid has been drafted yet; only the verdicts and pages were checked.");

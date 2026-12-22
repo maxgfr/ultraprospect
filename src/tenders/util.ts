@@ -232,6 +232,27 @@ export function deadlinePassed(deadline: string | undefined, now = new Date()): 
   return day < today(now);
 }
 
+/** Zones a bid names in words. Anything else is compared by its clock alone. */
+const ZONES: Record<string, string> = { z: "Z", utc: "Z", gmt: "Z", cet: "+01:00", mez: "+01:00", cest: "+02:00", mesz: "+02:00" };
+
+/**
+ * Whether a clock time written next to a day is the deadline's own.
+ *
+ * As instants when both name their offset; otherwise the two clocks must read
+ * the same, because a local time that does not say so cannot be converted.
+ * Undefined when the deadline publishes no time: there is nothing to compare.
+ */
+export function sameMoment(deadline: string, day: string, clock: { time: string; zone?: string }): boolean | undefined {
+  const m = deadline.match(/(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?/);
+  if (!m) return undefined;
+  const offset = (zone: string | undefined) =>
+    zone ? (ZONES[zone.toLowerCase()] ?? zone.replace(/^([+-])(\d{1,2}):?(\d{2})?$/, (_, s, h, min) => `${s}${h.padStart(2, "0")}:${min ?? "00"}`)) : undefined;
+  const published = offset(m[3]);
+  const stated = offset(clock.zone);
+  if (published && stated) return Date.parse(`${m[1]}T${m[2]}:00${published}`) === Date.parse(`${day}T${clock.time}:00${stated}`);
+  return m[1] === day && m[2] === clock.time;
+}
+
 export function toNumber(v: unknown): number | undefined {
   if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
   if (typeof v !== "string") return undefined;

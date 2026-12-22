@@ -7,6 +7,7 @@
 import { mdInline as md, mdLink } from "../markdown.js";
 import { csvRow } from "../util.js";
 import { tenderConnectorById } from "./index.js";
+import { NOT_RUN } from "./search.js";
 import type { TenderManifest } from "./run.js";
 import type { Tender, TenderLane } from "./types.js";
 import { rankTenders } from "./verdicts.js";
@@ -75,11 +76,13 @@ const COVERAGE_WORDS: Record<string, string> = {
 export function coverageSentence(m: TenderManifest): string {
   const lanes = m.lanes as TenderLane[];
   const answered = lanes.filter((l) => l.returned > 0).map((l) => l.connectorId);
-  const partial = lanes.filter((l) => l.truncated).map((l) => l.connectorId);
+  const unasked = lanes.filter((l) => l.reason?.startsWith(NOT_RUN));
+  const partial = lanes.filter((l) => l.truncated && !unasked.includes(l)).map((l) => l.connectorId);
   const parts = [`${m.tenderCounts.kept} notice(s) kept from ${answered.length} source(s)${answered.length ? ` (${answered.join(", ")})` : ""}`];
   if (partial.length) parts.push(`PARTIAL: ${partial.join(", ")} stopped before the end of their answer`);
-  const above = (m.gaps ?? []).filter((g) => g.coverage === "above-threshold").map((g) => g.country.toUpperCase());
-  const none = (m.gaps ?? []).filter((g) => g.coverage === "none").map((g) => g.country.toUpperCase());
+  if (unasked.length) parts.push(`NOT ASKED: ${unasked.map((l) => `${l.connectorId} (${l.reason!.slice(NOT_RUN.length).trim()})`).join("; ")}`);
+  const above = (m.gaps ?? []).filter((g) => g.coverage === "above-threshold" && !g.reason).map((g) => g.country.toUpperCase());
+  const none = (m.gaps ?? []).filter((g) => g.coverage === "none" && !g.reason).map((g) => g.country.toUpperCase());
   if (above.length) parts.push(`${above.join(", ")}: above-threshold only — the national market below the EU thresholds is not in this run`);
   if (none.length) parts.push(`${none.join(", ")}: no API source — only the web lane can see these`);
   return `${parts.join(". ")}.`;
@@ -92,7 +95,7 @@ export function tendersReport(tenders: readonly Tender[], m: TenderManifest): st
   const lines: string[] = [`# Tenders — ${md(m.slug)}`, ""];
   if (m.truncated)
     lines.push(
-      "> ⚠ **This run is TRUNCATED.** At least one source stopped before the end of its answer; the lists below are what was read, not the market.",
+      "> ⚠ **This run is TRUNCATED.** At least one source stopped before the end of its answer, or was not asked; the lists below are what was read, not the market.",
       "",
     );
   lines.push(md(coverageSentence(m)), "");
@@ -149,7 +152,7 @@ export function tendersHtml(tenders: readonly Tender[], m: TenderManifest): stri
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tenders — ${esc(m.slug)}</title>
 <style>body{font:14px/1.45 system-ui,sans-serif;margin:2rem;color:#1b1b1b}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:.4rem .5rem;text-align:left;vertical-align:top}th{cursor:pointer;background:#f6f6f6;position:sticky;top:0}.warn{background:#fff4e5;border-left:4px solid #e69500;padding:.6rem 1rem;margin:1rem 0}</style></head><body>
 <h1>Tenders — ${esc(m.slug)}</h1>
-${m.truncated ? `<p class="warn"><strong>This run is truncated.</strong> At least one source stopped before the end of its answer.</p>` : ""}
+${m.truncated ? `<p class="warn"><strong>This run is truncated.</strong> At least one source stopped before the end of its answer, or was not asked.</p>` : ""}
 <p>${esc(coverageSentence(m))}</p>
 <table id="t"><thead><tr><th>Decision</th><th>Fit</th><th>Status</th><th>Deadline</th><th>Country</th><th>Buyer</th><th>Title</th><th>Value</th><th>Source</th></tr></thead><tbody>
 ${rows}

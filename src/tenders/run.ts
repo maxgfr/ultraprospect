@@ -13,13 +13,26 @@
 //
 // Same root as territory runs on purpose: `--run .ultraprospect` keeps working,
 // and the newest run of the right KIND is taken.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { readJsonSafe, readManifest, runId, slugify, writeArtifact } from "../engine.js";
-import { emptyManifest } from "../run.js";
+import { claimRunDir, emptyManifest, newestRun } from "../run.js";
 import type { RunManifest } from "../types.js";
 import { tenderConnectorById } from "./index.js";
 import type { Tender, TenderLane } from "./types.js";
+
+/** A country this run did not see in full. `reason` is set when a source that serves it was not asked. */
+export interface CoverageGap {
+  country: string;
+  coverage: string;
+  reason?: string;
+}
+
+/** What a gap means, in the words every surface prints. */
+export function gapMeaning(g: CoverageGap): string {
+  if (g.reason) return `its source was not asked — ${g.reason}`;
+  return g.coverage === "none" ? "no API source; the web lane is the only way in" : "above-threshold only; the national market below is not here";
+}
 
 export interface TenderManifest extends RunManifest {
   kind: "tenders";
@@ -37,7 +50,7 @@ export interface TenderManifest extends RunManifest {
     bids: number;
   };
   /** Countries whose national market this run could not see, by name. */
-  gaps: { country: string; coverage: string }[];
+  gaps: CoverageGap[];
 }
 
 export function isTenderManifest(m: RunManifest | undefined): m is TenderManifest {
@@ -46,8 +59,7 @@ export function isTenderManifest(m: RunManifest | undefined): m is TenderManifes
 
 export function newTenderRun(outRoot: string, label: string): { dir: string; slug: string } {
   const slug = slugify(`tenders-${label}`).slice(0, 60) || "tenders";
-  const dir = join(resolve(outRoot), "runs", `${slug}-${runId()}`);
-  return { dir, slug };
+  return { dir: claimRunDir(resolve(outRoot), `${slug}-${runId()}`), slug };
 }
 
 export function emptyTenderManifest(label: string, query: Record<string, unknown>): TenderManifest {
@@ -76,16 +88,9 @@ export function resolveTenderRun(pathOrRoot: string): string {
   }
   const runsDir = existsSync(join(p, "runs")) ? join(p, "runs") : p;
   if (!existsSync(runsDir)) throw new Error(`no run directory at ${p}`);
-  // Newest by the manifest's own build time: the directory name leads with a
-  // slug, so sorting names would pick by alphabet, not by age.
-  const candidates = readdirSync(runsDir, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
-    .map((e) => ({ name: e.name, m: readManifest<RunManifest>(join(runsDir, e.name)) }))
-    .filter((c) => isTenderManifest(c.m))
-    .sort((a, b) => String(a.m!.builtAt).localeCompare(String(b.m!.builtAt)) || a.name.localeCompare(b.name));
-  const newest = candidates.at(-1);
+  const newest = newestRun(runsDir, isTenderManifest);
   if (!newest) throw new Error(`no tenders run under ${runsDir} — start one with \`ultraprospect tenders\``);
-  return join(runsDir, newest.name);
+  return newest;
 }
 
 export function requireTenderManifest(runDir: string): TenderManifest {

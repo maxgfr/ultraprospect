@@ -4,7 +4,7 @@
 // the caller's. The CLI wraps them in `cli.ts`; the MCP adapter calls them
 // directly — so a tool call and a command line can never disagree.
 import { type OptOutStatus, optOutOf } from "../opt-out.js";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { isNoWrite, readJsonSafe, writeArtifact } from "../engine.js";
 import { mdInline as mdc, mdLink } from "../markdown.js";
@@ -15,13 +15,24 @@ import { writeJson, writeRunManifest } from "../run.js";
 import { analyseAwards, awardsMarkdown, type AwardAnalysis } from "./awards.js";
 import { bidDirFor, buildBidPacket } from "./bid.js";
 import { profileFromRun, runTenderCheck } from "./check.js";
-import { tenderConnectorsFor, TENDER_CONNECTORS } from "./index.js";
+import { coverageGaps, servesCountry, tenderConnectorsFor, TENDER_CONNECTORS } from "./index.js";
 import { readNotice } from "./notice.js";
 import { type BidderProfile, loadProfile } from "./profile.js";
 import { tendersCsv, tendersHtml, tendersReport } from "./report.js";
-import { emptyTenderManifest, newTenderRun, readTenders, recount, requireTenderManifest, tenderLicences, type TenderManifest, writeTenders } from "./run.js";
-import { recordFixture, runTenderSearch } from "./search.js";
-import type { NoticeKind, Tender, TenderLane, TenderQuery } from "./types.js";
+import {
+  type CoverageGap,
+  emptyTenderManifest,
+  gapMeaning,
+  newTenderRun,
+  readTenders,
+  recount,
+  requireTenderManifest,
+  tenderLicences,
+  type TenderManifest,
+  writeTenders,
+} from "./run.js";
+import { NOT_RUN, recordFixture, runTenderSearch } from "./search.js";
+import type { NoticeKind, Tender, TenderConnector, TenderLane, TenderQuery } from "./types.js";
 import { EU27, sinceToDate, today } from "./util.js";
 import { dedupeTenders, type DuplicatePair } from "./dedupe.js";
 import { applyTenderVerdicts, buildTendersTodo, openPairs, rankTenders, type ApplyOutcome, type TendersTodo } from "./verdicts.js";
@@ -66,6 +77,26 @@ function kindsFor(status: TendersInput["status"]): NoticeKind[] {
   return ["call"];
 }
 
+/**
+ * The countries this run did not see in full, once the sources have answered.
+ *
+ * Read off the sources that were ASKED. A country whose only source needs a key
+ * nobody gave used to count as covered, because the source exists: `--country us`
+ * without the SAM.gov key returned nothing, no gap, and exit 0.
+ */
+function gapsLeft(countries: readonly string[], connectors: readonly TenderConnector[], lanes: readonly TenderLane[]): CoverageGap[] {
+  const unasked = new Map(lanes.filter((l) => l.reason?.startsWith(NOT_RUN)).map((l) => [l.connectorId, l.reason!.slice(NOT_RUN.length).trim()]));
+  // No lane at all: it publishes nothing of the kind that was searched for.
+  const asked = new Set(lanes.map((l) => l.connectorId).filter((id) => !unasked.has(id)));
+  return coverageGaps(
+    countries,
+    connectors.filter((c) => asked.has(c.id)),
+  ).map((gap) => {
+    const reason = connectors.filter((c) => unasked.has(c.id) && servesCountry(c, gap.country)).map((c) => unasked.get(c.id)!)[0];
+    return reason ? { ...gap, reason } : gap;
+  });
+}
+
 export interface TendersResult {
   runDir: string;
   manifest: TenderManifest;
@@ -104,7 +135,7 @@ export async function startTenders(input: TendersInput): Promise<TendersResult> 
     match: input.match,
     limit: input.limit ?? 200,
   };
-  const { connectors, gaps } = tenderConnectorsFor(countries, { only: input.sources });
+  const { connectors } = tenderConnectorsFor(countries, { only: input.sources });
   if (input.sources?.length) {
     const unknown = input.sources.filter((s) => !TENDER_CONNECTORS.some((c) => c.id === s));
     if (unknown.length) throw new TenderUsageError(`unknown --source: ${unknown.join(", ")}. doctor lists them.`);
@@ -112,7 +143,6 @@ export async function startTenders(input: TendersInput): Promise<TendersResult> 
 
   const label = countries.length ? countries.slice(0, 4).join("-") + (countries.length > 4 ? "-more" : "") : "world";
   const { dir } = newTenderRun(input.out, `${label}${cpv.length ? `-cpv${cpv.slice(0, 2).join("-")}` : ""}`);
-  if (!isNoWrite()) mkdirSync(dir, { recursive: true });
   input.onProgress?.(`tenders: ${connectors.length} source(s) for ${countries.join(", ") || "every country they cover"}`);
 
   const res = await runTenderSearch(query, connectors, { fixture: input.fixture, onProgress: input.onProgress });
@@ -120,8 +150,9 @@ export async function startTenders(input: TendersInput): Promise<TendersResult> 
 
   const manifest = emptyTenderManifest(label, { ...query, profile: input.profilePath ? "profile.json" : undefined, sources: connectors.map((c) => c.id) });
   manifest.lanes = res.lanes;
-  manifest.truncated = res.lanes.some((l) => l.truncated && !String(l.reason ?? "").startsWith("not run:"));
-  manifest.gaps = gaps;
+  // A source that was not asked is as missing as one that stopped short.
+  manifest.truncated = res.lanes.some((l) => l.truncated);
+  manifest.gaps = gapsLeft(countries, connectors, res.lanes);
   manifest.notes = [...res.notes, ...profileProblems.map((p) => `profile: ${p}`)];
   manifest.licences = tenderLicences(res.lanes);
   manifest.tenderCounts.found = res.found;
@@ -132,11 +163,16 @@ export async function startTenders(input: TendersInput): Promise<TendersResult> 
   if (!isNoWrite()) mkdirSync(join(dir, "raw"), { recursive: true });
   for (const [id, out] of Object.entries(res.raw)) writeJson(dir, join("raw", `${id}.json`), out);
   writeTenders(dir, res.tenders);
-  if (input.profilePath && profile) copyFileSync(input.profilePath, join(dir, "profile.json"));
+  if (input.profilePath && profile) keepProfile(dir, input.profilePath);
   const todo = buildTendersTodo(res.tenders, res.pairs, profile ? "profile.json" : undefined);
   writeJson(dir, "TENDERS.todo.json", todo);
   writeRunManifest(dir, manifest);
   return { runDir: dir, manifest, tenders: res.tenders, todo, profileProblems };
+}
+
+/** Copy the bidder's profile into the run, so the gate can re-read it. An artifact like the others: not written under `--stdout`. */
+function keepProfile(runDir: string, profilePath: string): void {
+  writeArtifact(join(runDir, "profile.json"), readFileSync(profilePath, "utf8"));
 }
 
 /** The terms to search a market in: the profile's for that language, else the query's. */
@@ -254,12 +290,15 @@ export function bidPacket(runDir: string, id: string, profilePath?: string): { m
   const manifest = requireTenderManifest(runDir);
   const t = readTenders(runDir).find((x) => x.id === id || x.aliases.includes(id));
   if (!t) throw new TenderUsageError(`no notice "${id}" in ${runDir}`);
+  let profile = profileFromRun(runDir);
   if (profilePath) {
     const loaded = loadProfile(profilePath);
     if (!loaded.profile) throw new TenderUsageError(`--profile: ${loaded.problems.map((p) => p.message).join("; ")}`);
-    copyFileSync(profilePath, join(runDir, "profile.json"));
+    keepProfile(runDir, profilePath);
+    // Not read back from the run: under `--stdout` it still holds the previous one.
+    profile = loaded.profile;
   }
-  return { markdown: buildBidPacket(runDir, t, manifest, profileFromRun(runDir)), dir: join(runDir, bidDirFor(t)), tender: t };
+  return { markdown: buildBidPacket(runDir, t, manifest, profile), dir: join(runDir, bidDirFor(t)), tender: t };
 }
 
 export function checkTenderRun(runDir: string) {
@@ -377,24 +416,26 @@ export interface AwardsInput extends Omit<TendersInput, "status"> {
   confirm?: boolean;
 }
 
-export async function runAwards(input: AwardsInput): Promise<{ runDir: string; analysis: AwardAnalysis; identities: SupplierIdentity[]; path: string }> {
-  let runDir = input.run;
-  if (!runDir) {
-    const started = await startTenders({ ...input, status: "awarded", since: input.since ?? "2y" });
-    runDir = started.runDir;
-  }
-  const manifest = requireTenderManifest(runDir);
-  let tenders = readTenders(runDir);
+export async function runAwards(
+  input: AwardsInput,
+): Promise<{ runDir: string; manifest: TenderManifest; analysis: AwardAnalysis; identities: SupplierIdentity[]; path: string }> {
+  // Taken from the search itself when there is one: under `--stdout` its run is not on disk to be read back.
+  const { runDir, manifest, ...found } = input.run
+    ? { runDir: input.run, manifest: requireTenderManifest(input.run), tenders: readTenders(input.run) }
+    : await startTenders({ ...input, status: "awarded", since: input.since ?? "2y" });
+  let tenders = found.tenders;
   if (input.buyer) {
     const b = input.buyer.toLowerCase();
     tenders = tenders.filter((t) => t.buyer.name.toLowerCase().includes(b));
   }
   const analysis = analyseAwards(tenders, { horizonMonths: input.horizonMonths });
-  const identities = input.confirm === false ? [] : await confirmSuppliers(analysis);
+  // A replay asks nobody anything, the registers included.
+  if (input.fixture && input.confirm !== false) input.onProgress?.("  winners not confirmed against their register: a replayed search stays offline.");
+  const identities = input.confirm === false || input.fixture ? [] : await confirmSuppliers(analysis);
   writeJson(runDir, "awards.json", { ...analysis, identities });
   let md = awardsMarkdown(analysis, {
     truncated: manifest.truncated,
-    gaps: (manifest.gaps ?? []).map((g) => `${g.country.toUpperCase()} ${g.coverage === "none" ? "has no API source" : "is above-threshold only"}`),
+    gaps: (manifest.gaps ?? []).map((g) => `${g.country.toUpperCase()}: ${gapMeaning(g)}`),
     title: manifest.slug,
   });
   if (identities.length) {
@@ -406,5 +447,5 @@ export async function runAwards(input: AwardsInput): Promise<{ runDir: string; a
   }
   const path = join(runDir, "AWARDS.md");
   writeArtifact(path, md);
-  return { runDir, analysis, identities, path };
+  return { runDir, manifest, analysis, identities, path };
 }

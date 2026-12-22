@@ -1,9 +1,12 @@
 // Ask every source that serves the query, keep what each said, account for the rest.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { mapLimit, writeArtifact } from "../engine.js";
+import { isNoWrite, mapLimit, writeArtifact } from "../engine.js";
 import { dedupeTenders, type DuplicatePair } from "./dedupe.js";
 import type { SearchOutcome, Tender, TenderConnector, TenderLane, TenderQuery } from "./types.js";
+
+/** How the reason of a source that was not asked begins. */
+export const NOT_RUN = "not run:";
 
 export interface TenderSearchResult {
   tenders: Tender[];
@@ -49,7 +52,8 @@ export async function runTenderSearch(q: TenderQuery, connectors: readonly Tende
   // back in connector order afterwards, so the lanes, the notes and which copy
   // of a duplicate is kept do not depend on which source answered first.
   const answers = await mapLimit(askable, opts.concurrency ?? 4, async (c) => {
-    const avail = c.availability();
+    // A replay asks nobody, so a source needs no key to be replayed.
+    const avail = opts.fixture ? ({ available: true } as const) : c.availability();
     if (!avail.available) return { c, avail };
     let out: SearchOutcome | undefined;
     let error: string | undefined;
@@ -58,7 +62,12 @@ export async function runTenderSearch(q: TenderQuery, connectors: readonly Tende
         const file = join(opts.fixture, "raw", `${c.id}.json`);
         out = existsSync(file)
           ? (JSON.parse(readFileSync(file, "utf8")) as SearchOutcome)
-          : { tenders: [], truncated: false, notes: [`${c.id}: no fixture recorded`] };
+          : {
+              tenders: [],
+              truncated: true,
+              reason: "not in the fixture: it failed or was not asked when the fixture was recorded",
+              notes: [`${c.id}: no fixture recorded`],
+            };
       } else {
         opts.onProgress?.(`  ${c.id}: asking…`);
         out = await c.search(q);
@@ -72,7 +81,7 @@ export async function runTenderSearch(q: TenderQuery, connectors: readonly Tende
   });
   for (const { c, avail, out, lane } of answers) {
     if (!avail.available) {
-      lanes.push({ ...laneOf(c, q, undefined), truncated: true, reason: `not run: ${avail.reason}` });
+      lanes.push({ ...laneOf(c, q, undefined), truncated: true, reason: `${NOT_RUN} ${avail.reason}` });
       notes.push(`${c.id}: ${avail.reason}`);
       continue;
     }
@@ -90,7 +99,7 @@ export async function runTenderSearch(q: TenderQuery, connectors: readonly Tende
 
 /** Write the raw lanes as a replayable fixture. */
 export function recordFixture(dir: string, raw: Record<string, SearchOutcome>, query: TenderQuery): void {
-  mkdirSync(join(dir, "raw"), { recursive: true });
+  if (!isNoWrite()) mkdirSync(join(dir, "raw"), { recursive: true });
   for (const [id, out] of Object.entries(raw)) writeArtifact(join(dir, "raw", `${id}.json`), JSON.stringify(out, null, 2) + "\n");
   writeArtifact(join(dir, "query.json"), JSON.stringify(query, null, 2) + "\n");
 }

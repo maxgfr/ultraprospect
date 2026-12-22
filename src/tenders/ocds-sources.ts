@@ -17,9 +17,10 @@
 //                        submission deadline at all. A German notice from here
 //                        is "status unknown" until its TED copy (merged by
 //                        procedure id) or its own page says otherwise.
-import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { awaitHostSlot, cacheDir, httpGet, httpJson } from "../engine.js";
+import { awaitHostSlot, cacheDir, httpGet, httpJson, isNoWrite } from "../engine.js";
 import { politeUa } from "../net.js";
 import { openZipMember, zipEntries } from "../zip.js";
 import { packageToTenders, releaseToTender } from "./ocds.js";
@@ -259,6 +260,16 @@ async function deDay(day: string, opts: { reuse?: boolean } = {}): Promise<{ ok:
   const res = await httpGet(url, { binary: true, timeoutMs: 60_000, retries: 1, userAgent: politeUa(), maxBytes: 64 * 1024 * 1024 });
   if (!res.ok || !res.bytes) return { ok: false, releases: [], error: res.error ?? `HTTP ${res.status}` };
   if (res.truncated) return { ok: false, releases: [], error: "the export exceeded the download cap" };
+  // Read from a file either way. With writing off it is a scratch one, gone once read.
+  if (isNoWrite()) {
+    const scratch = mkdtempSync(join(tmpdir(), "ultraprospect-de-"));
+    try {
+      writeFileSync(join(scratch, "day.zip"), res.bytes);
+      return await readDeZip(join(scratch, "day.zip"));
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
   mkdirSync(dir, { recursive: true });
   // Written aside and renamed, so an interrupted write never leaves a partial
   // zip under the name a later run would reuse.

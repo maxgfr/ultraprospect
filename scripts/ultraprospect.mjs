@@ -2944,6 +2944,9 @@ var init_shared = __esm({
     MAX_IDENT = 64;
   }
 });
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 function trimDashes(s) {
   let start = 0;
   let end = s.length;
@@ -15353,6 +15356,7 @@ async function fetchSirene(query, opts = {}) {
   return {
     records,
     notes,
+    withheld: [...withheld],
     coverage: {
       lane: "registry",
       mode: "sweep",
@@ -16197,7 +16201,15 @@ function takeIngestLock(connectorId, target) {
   }
   throw new Error(`ingest: could not take the ingest lock at ${path}; another ingest of ${connectorId} keeps taking it.`);
 }
+function refuseUnderNoWrite(command2) {
+  if (!isNoWrite()) return;
+  throw Object.assign(
+    new Error(`${command2} only changes the register cache, so it has no --stdout form (or ULTRAPROSPECT_NO_WRITE=1). Nothing was read, written or deleted.`),
+    { exitCode: 2 }
+  );
+}
 async function ingestSnapshot(connectorId, source2, opts = {}) {
+  refuseUnderNoWrite("ingest");
   const target = dir(connectorId);
   mkdirSync3(target, { recursive: true });
   const release = takeIngestLock(connectorId, target);
@@ -16446,6 +16458,7 @@ function unreadableSnapshots() {
   return listSnapshots().filter((m) => (m.layoutVersion ?? 1) !== LAYOUT_VERSION);
 }
 function forgetSnapshot(connectorId) {
+  refuseUnderNoWrite("ingest --forget");
   const target = dir(connectorId);
   if (!existsSync4(target)) return false;
   rmSync3(target, { recursive: true, force: true });
@@ -18099,19 +18112,35 @@ function newRun(outRoot, label) {
   const slug = slugify(shortLabel(label)) || "run";
   const id = runId();
   const root2 = resolve(outRoot);
-  const dir2 = join6(root2, "runs", `${slug}-${id}`);
-  if (!isNoWrite()) mkdirSync7(dir2, { recursive: true });
-  return { root: root2, dir: dir2, slug, id };
+  return { root: root2, dir: claimRunDir(root2, `${slug}-${id}`), slug, id };
+}
+function claimRunDir(root2, name) {
+  const runs = join6(root2, "runs");
+  if (isNoWrite()) return join6(runs, name);
+  mkdirSync7(runs, { recursive: true });
+  for (let n = 1; ; n++) {
+    const dir2 = join6(runs, n === 1 ? name : `${name}-${n}`);
+    try {
+      mkdirSync7(dir2);
+      return dir2;
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+    }
+  }
+}
+function newestRun(runsDir, accept = () => true) {
+  const runs = readdirSync5(runsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, m: readManifest(join6(runsDir, e.name)) })).filter((c) => Boolean(c.m && accept(c.m))).sort((a, b) => (a.m.builtAt ?? "").localeCompare(b.m.builtAt ?? "") || a.name.localeCompare(b.name, "en", { numeric: true }));
+  const newest = runs.at(-1);
+  return newest && join6(runsDir, newest.name);
 }
 function resolveRun(pathOrRoot) {
   const p = resolve(pathOrRoot);
   if (existsSync5(join6(p, "manifest.json"))) return p;
   const runsDir = existsSync5(join6(p, "runs")) ? join6(p, "runs") : p;
   if (!existsSync5(runsDir)) throw new Error(`no run directory at ${p}`);
-  const candidates2 = readdirSync5(runsDir, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync5(join6(runsDir, e.name, "manifest.json"))).map((e) => e.name).sort();
-  const newest = candidates2.at(-1);
+  const newest = newestRun(runsDir);
   if (!newest) throw new Error(`no run with a manifest.json under ${runsDir}`);
-  return join6(runsDir, newest);
+  return newest;
 }
 function requireManifest(runDir) {
   const m = readManifest(runDir);
@@ -18192,8 +18221,31 @@ function emptyManifest(label) {
 var OPTED_OUT_FILE = "OPTED_OUT.json";
 var OPTED_OUT_MARK = " (objects to prospecting)";
 function optOutOf(place) {
+  if (place.objectingCompany) return "yes";
   const said = place.registry?.prospectingOptOut;
   return said === true ? "yes" : said === false ? "no" : "unknown";
+}
+function numbersIn(id) {
+  const value = id.value.replace(/[\s.]/g, "").toUpperCase();
+  if (id.kind === "siret" && /^\d{14}$/.test(value)) return [value, value.slice(0, 9)];
+  if (id.kind === "vat" && /^FR..\d{9}$/.test(value)) return [value, value.slice(4)];
+  return [value];
+}
+function markDeclaredObjectors(places, records) {
+  const objecting = /* @__PURE__ */ new Map();
+  for (const r of records) if (r.prospectingOptOut === true) {
+    for (const id of [r.id, r.establishmentId]) if (id) objecting.set(id.toUpperCase(), r);
+  }
+  if (!objecting.size) return;
+  for (const place of places) {
+    if (place.registry || place.objectingCompany) continue;
+    for (const id of place.legalIds ?? []) {
+      const record2 = numbersIn(id).map((n) => objecting.get(n)).find((r) => r && (!id.authority || id.authority === r.connectorId));
+      if (!record2) continue;
+      place.objectingCompany = { connectorId: record2.connectorId, id: record2.id, basis: record2.prospectingOptOutBasis, how: "declared-id" };
+      break;
+    }
+  }
 }
 var markedName = (place) => optOutOf(place) === "yes" ? `${place.name}${OPTED_OUT_MARK}` : place.name;
 function bindsOptedOut(manifest) {
@@ -18203,11 +18255,12 @@ function readOptedOut(runDir) {
   const held = readJsonSafe(join7(runDir, OPTED_OUT_FILE));
   return Array.isArray(held) ? held : [];
 }
+var recordsOf = (places) => places.flatMap((p) => p.registry ? [p.registry] : []);
 function splitOptedOut(places) {
   return { kept: places.filter((p) => optOutOf(p) !== "yes"), optedOut: places.filter((p) => optOutOf(p) === "yes") };
 }
 function optOutReasons(optedOut) {
-  const partial = optedOut.filter((p) => p.registry?.prospectingOptOutBasis === "diffusion").length;
+  const partial = optedOut.filter((p) => (p.objectingCompany?.basis ?? p.registry?.prospectingOptOutBasis) === "diffusion").length;
   const direct = optedOut.length - partial;
   return [
     direct ? `${direct} registered an objection to commercial prospecting (GDPR art. 21)` : "",
@@ -18215,6 +18268,8 @@ function optOutReasons(optedOut) {
   ].filter(Boolean).join("; ");
 }
 function settleOptedOut(runDir, manifest, places, held = readOptedOut(runDir)) {
+  const filed = readJsonSafe(join7(runDir, "registry.json"));
+  markDeclaredObjectors(places, [...Array.isArray(filed) ? filed : [], ...recordsOf([...held, ...places])]);
   if (bindsOptedOut(manifest)) return 0;
   const { kept, optedOut } = splitOptedOut(places);
   const all = [...held, ...optedOut];
@@ -18478,6 +18533,88 @@ import { join as join35 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // src/command-help.ts
+var TARGETING = ["where", "lat", "long", "radius", "bbox", "country", "lang", "pick"];
+var COMMAND_FLAGS = {
+  where: [...TARGETING, "json"],
+  ingest: ["country", "list", "check", "forget", "from-file", "limit", "json"],
+  scan: [
+    ...TARGETING,
+    "category",
+    "category-lane",
+    "osm-groups",
+    "activity",
+    "section",
+    "size-band",
+    "legal-form",
+    "exclude-legal-form",
+    "min-employees",
+    "include-opted-out",
+    "include-ceased",
+    "max-results",
+    "no-osm",
+    "no-registry",
+    "registry",
+    "companies-house-key",
+    "overpass",
+    "fixture",
+    "record",
+    "no-people",
+    "out",
+    "json"
+  ],
+  match: ["run", "apply", "json"],
+  confirm: ["run", "only", "limit", "registry", "companies-house-key", "json"],
+  resolve: ["run", "queries", "web-results", "engine-search", "limit", "skip", "queries-per-place", "only", "lang", "json"],
+  enrich: ["run", "tier", "only", "limit", "roles", "terms", "terms-on", "max-pages", "concurrency", "json"],
+  score: ["run", "icp", "apply", "limit", "json"],
+  feedback: ["run", "apply", "json"],
+  dossier: ["run", "id", "json"],
+  check: ["run", "json"],
+  render: ["run", "min-score", "min-fit", "include-opted-out", "csv-raw", "no-people", "json"],
+  watch: ["run", "since", "json"],
+  orchestrate: ["run", "phase", "eco", "list", "json"],
+  tenders: [
+    "template",
+    "out",
+    "run",
+    "country",
+    "cpv",
+    "keywords",
+    "match",
+    "profile",
+    "status",
+    "since",
+    "source",
+    "min-value",
+    "limit",
+    "fixture",
+    "record",
+    "queries",
+    "web-results",
+    "engine-search",
+    "apply",
+    "json"
+  ],
+  tender: ["run", "id", "documents", "max-pages", "json"],
+  bid: ["run", "id", "profile", "json"],
+  awards: ["out", "run", "country", "cpv", "keywords", "profile", "since", "source", "limit", "buyer", "horizon", "no-registry", "fixture", "record", "json"],
+  mcp: ["transport", "port", "bind"],
+  doctor: ["country", "companies-house-key", "json"],
+  version: []
+};
+var EVERY_COMMAND = ["stdout", "help", "version"];
+function unsupportedFlags(command2, values, bools) {
+  const read2 = COMMAND_FLAGS[command2];
+  if (!read2) return [];
+  return [...Object.keys(values), ...bools].filter((flag) => !read2.includes(flag) && !EVERY_COMMAND.includes(flag));
+}
+function withoutRefused(block2, command2) {
+  const read2 = [...COMMAND_FLAGS[command2] ?? [], ...EVERY_COMMAND];
+  return block2.split(/\n(?= {2}\S)/).filter((entry) => {
+    const flags = [...entry.split(/ {2,}/, 2)[entry.startsWith("  ") ? 1 : 0].matchAll(/--([a-z-]+)/g)].map((m) => m[1]);
+    return flags.length === 0 || flags.some((flag) => read2.includes(flag));
+  }).join("\n");
+}
 function helpFor(help, command2) {
   if (!command2) return help;
   const blocks = help.split(/\n(?=[A-Z][A-Z ,()a-z-]*\n {2}\S)/);
@@ -18490,7 +18627,7 @@ function helpFor(help, command2) {
 
 ${about}
 
-${mine.map((b) => b.trimEnd()).join("\n\n")}
+${mine.map((b) => withoutRefused(b, command2).trimEnd()).join("\n\n")}
 
 Every command: ultraprospect --help
 `;
@@ -18653,6 +18790,16 @@ function deadlinePassed(deadline, now = /* @__PURE__ */ new Date()) {
     if (Number.isFinite(instant)) return time ? instant < now.getTime() : instant + 24 * 3600 * 1e3 <= now.getTime();
   }
   return day < today(now);
+}
+var ZONES = { z: "Z", utc: "Z", gmt: "Z", cet: "+01:00", mez: "+01:00", cest: "+02:00", mesz: "+02:00" };
+function sameMoment(deadline, day, clock) {
+  const m = deadline.match(/(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?/);
+  if (!m) return void 0;
+  const offset = (zone) => zone ? ZONES[zone.toLowerCase()] ?? zone.replace(/^([+-])(\d{1,2}):?(\d{2})?$/, (_, s, h, min) => `${s}${h.padStart(2, "0")}:${min ?? "00"}`) : void 0;
+  const published2 = offset(m[3]);
+  const stated = offset(clock.zone);
+  if (published2 && stated) return Date.parse(`${m[1]}T${m[2]}:00${published2}`) === Date.parse(`${day}T${clock.time}:00${stated}`);
+  return m[1] === day && m[2] === clock.time;
 }
 function toNumber(v) {
   if (typeof v === "number") return Number.isFinite(v) ? v : void 0;
@@ -19327,7 +19474,8 @@ var frBoamp = {
 };
 
 // src/tenders/ocds-sources.ts
-import { existsSync as existsSync14, mkdirSync as mkdirSync8, renameSync as renameSync4, statSync as statSync9, writeFileSync as writeFileSync8 } from "fs";
+import { existsSync as existsSync14, mkdirSync as mkdirSync8, mkdtempSync as mkdtempSync3, renameSync as renameSync4, rmSync as rmSync8, statSync as statSync9, writeFileSync as writeFileSync8 } from "fs";
+import { tmpdir as tmpdir4 } from "os";
 import { join as join13 } from "path";
 
 // src/tenders/ocds.ts
@@ -19685,6 +19833,15 @@ async function deDay(day, opts = {}) {
   const res = await httpGet(url, { binary: true, timeoutMs: 6e4, retries: 1, userAgent: politeUa(), maxBytes: 64 * 1024 * 1024 });
   if (!res.ok || !res.bytes) return { ok: false, releases: [], error: res.error ?? `HTTP ${res.status}` };
   if (res.truncated) return { ok: false, releases: [], error: "the export exceeded the download cap" };
+  if (isNoWrite()) {
+    const scratch = mkdtempSync3(join13(tmpdir4(), "ultraprospect-de-"));
+    try {
+      writeFileSync8(join13(scratch, "day.zip"), res.bytes);
+      return await readDeZip(join13(scratch, "day.zip"));
+    } finally {
+      rmSync8(scratch, { recursive: true, force: true });
+    }
+  }
   mkdirSync8(dir2, { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync8(tmp, res.bytes);
@@ -19931,7 +20088,7 @@ var usSam = {
       const p = new URLSearchParams({ api_key: key, postedFrom: mdy(from), postedTo: mdy(to), limit: "100", offset: String(offset) });
       if (q.keywords.length) p.set("title", q.keywords[0]);
       const res = await getJson2(`${SAM}?${p}`);
-      if (!res.ok) return { tenders: out2, total, truncated: true, reason: `SAM.gov refused: ${res.error ?? `HTTP ${res.status}`}` };
+      if (!res.ok) return { tenders: out2, total, truncated: true, reason: `SAM.gov refused: ${(res.error ?? `HTTP ${res.status}`).replaceAll(key, "\u2026")}` };
       total = Number(res.data?.totalRecords) || total;
       const rows = res.data?.opportunitiesData ?? [];
       for (const o of rows) {
@@ -20553,18 +20710,20 @@ function tenderConnectorById(id) {
 function servesCountry2(c, country) {
   return c.countries.includes("*") || c.countries.includes(country);
 }
+var nationalSources = (country, pool) => pool.filter((c) => !c.countries.includes("*") && servesCountry2(c, country));
+function coverageGaps(countries, pool) {
+  return countries.flatMap((country) => {
+    const coverages = new Set(nationalSources(country, pool).map((c) => c.coverage));
+    if (coverages.size === 0) return [{ country, coverage: "none" }];
+    if (coverages.has("all") || coverages.has("above-threshold") && coverages.has("below-threshold")) return [];
+    return [{ country, coverage: "above-threshold" }];
+  });
+}
 function tenderConnectorsFor(countries, opts = {}) {
   const pool = TENDER_CONNECTORS.filter((c) => !opts.only?.length || opts.only.includes(c.id));
   const connectors = /* @__PURE__ */ new Set();
-  const gaps = [];
-  for (const country of countries) {
-    const serving = pool.filter((c) => !c.countries.includes("*") && servesCountry2(c, country));
-    for (const c of serving) connectors.add(c);
-    const coverages = new Set(serving.map((c) => c.coverage));
-    if (serving.length === 0) gaps.push({ country, coverage: "none" });
-    else if (!coverages.has("all") && !(coverages.has("above-threshold") && coverages.has("below-threshold")))
-      gaps.push({ country, coverage: "above-threshold" });
-  }
+  const gaps = coverageGaps(countries, pool);
+  for (const country of countries) for (const c of nationalSources(country, pool)) connectors.add(c);
   if (countries.length === 0) {
     for (const c of pool) if (!c.countries.includes("*")) connectors.add(c);
   }
@@ -21538,7 +21697,6 @@ function matchLanes(pois, records, refKeys = []) {
     let mine;
     const poiSide = () => mine ??= poiNames(poi);
     for (const rec of nearby(index, poi.lat, poi.lon)) {
-      if (usedRec.has(recordKey(rec))) continue;
       const s = scorePrepared(poi, rec, poiSide, () => namesOf3(rec));
       if (s.score >= MERGE_LOW) scored.push({ poi, rec, s });
     }
@@ -21546,9 +21704,14 @@ function matchLanes(pois, records, refKeys = []) {
   scored.sort((a, b) => b.s.score - a.s.score);
   const merged = new Map(identifiers.merged);
   const undecided = [];
+  const alsoMatched = [];
   for (const { poi, rec, s } of scored) {
     const key = recordKey(rec);
-    if (usedPoi.has(poi.id) || usedRec.has(key)) continue;
+    if (usedPoi.has(poi.id)) continue;
+    if (usedRec.has(key)) {
+      if (s.score >= MERGE_HIGH) alsoMatched.push({ osmId: poi.id, recordId: key });
+      continue;
+    }
     if (s.score >= MERGE_HIGH) {
       const by = s.parts.address >= 1 && s.parts.name < 0.5 && s.parts.enseigne < 0.5 ? "address" : s.parts.enseigne > s.parts.name ? "enseigne" : "name";
       merged.set(key, { osmId: poi.id, score: Number(s.score.toFixed(3)), by });
@@ -21558,7 +21721,7 @@ function matchLanes(pois, records, refKeys = []) {
       undecided.push(toCandidate2(poi, rec, s));
     }
   }
-  return { merged, undecided, declared: identifiers.declared, unlocated };
+  return { merged, undecided, declared: identifiers.declared, alsoMatched, unlocated };
 }
 function buildMatchTodo(undecided) {
   return {
@@ -21660,6 +21823,7 @@ function lookupCarried(todo, v) {
 // src/fixture.ts
 import { existsSync as existsSync15, mkdirSync as mkdirSync9 } from "fs";
 import { join as join16 } from "path";
+var LANES_FILE = "lanes.json";
 function loadFixture(dir2) {
   const target = readJsonSafe(join16(dir2, "target.json"));
   if (!target) throw new Error(`${join16(dir2, "target.json")} is missing \u2014 a fixture needs the geocoded target it was recorded for`);
@@ -21672,11 +21836,13 @@ function loadFixture(dir2) {
     return value;
   };
   const registry = lane("registry.json");
+  const lanes = existsSync15(join16(dir2, LANES_FILE)) ? lane(LANES_FILE) : void 0;
   return {
     target,
     osm: lane("osm.json"),
     registry,
-    connectorId: registry[0]?.connectorId
+    lanes,
+    connectorId: registry[0]?.connectorId ?? lanes?.find((l) => l.lane === "registry" && l.mode === "sweep")?.connectorId
   };
 }
 function recordFixture(dir2, outcome, target) {
@@ -21684,6 +21850,7 @@ function recordFixture(dir2, outcome, target) {
   writeArtifact(join16(dir2, "target.json"), JSON.stringify(target, null, 2) + "\n");
   writeArtifact(join16(dir2, "osm.json"), JSON.stringify(outcome.osm, null, 2) + "\n");
   writeArtifact(join16(dir2, "registry.json"), JSON.stringify(outcome.registry, null, 2) + "\n");
+  if (outcome.manifest) writeArtifact(join16(dir2, LANES_FILE), JSON.stringify(outcome.manifest.lanes, null, 2) + "\n");
 }
 
 // src/category.ts
@@ -21771,6 +21938,8 @@ function sizeGateRefusal(filters, connector) {
 }
 
 // src/scan.ts
+var REPLAYED = "replayed from a fixture";
+var REPLAYED_BLIND = `${REPLAYED} that does not say whether the lane was complete`;
 function placeFromPoi(poi) {
   const website = poiWebsite(poi);
   return {
@@ -21841,8 +22010,14 @@ async function runScan(target, opts = {}) {
   const selection = connectorsFor(target.countryCode, { only: opts.registryIds, ctx });
   if (replay) {
     note(`fixture: replaying a recorded sweep from ${opts.fixture}`);
-    lanes.push({ lane: "osm", requested: 0, returned: replay.osm.length, truncated: false, reason: "replayed from a fixture", partitions: 1 });
-    if (replay.registry.length > 0 || selection.sweep) {
+    if (replay.lanes) {
+      for (const lane of replay.lanes) {
+        const reason = lane.reason?.includes(REPLAYED) ? lane.reason : [lane.reason, REPLAYED].filter(Boolean).join(" \u2014 ");
+        lanes.push({ ...lane, returned: lane.lane === "osm" ? replay.osm.length : replay.registry.length, reason });
+      }
+    } else lanes.push({ lane: "osm", requested: 0, returned: replay.osm.length, truncated: false, reason: REPLAYED_BLIND, partitions: 1 });
+    if (replay.lanes) {
+    } else if (replay.registry.length > 0 || selection.sweep) {
       lanes.push({
         lane: "registry",
         mode: "sweep",
@@ -21850,7 +22025,7 @@ async function runScan(target, opts = {}) {
         requested: 0,
         returned: replay.registry.length,
         truncated: false,
-        reason: "replayed from a fixture",
+        reason: REPLAYED_BLIND,
         partitions: 1
       });
     } else {
@@ -21944,6 +22119,7 @@ async function runScan(target, opts = {}) {
   }
   let records = replay?.registry ?? [];
   let sweepConnectorId = replay?.connectorId;
+  let withheld = [];
   const bogus = unknownConnectorIds(opts.registryIds);
   if (bogus.length) note(`--registry: no connector is called ${bogus.join(", ")} \u2014 run \`doctor\` for the list`);
   for (const { connector, availability } of selection.unavailable) {
@@ -21968,6 +22144,7 @@ async function runScan(target, opts = {}) {
     );
     timings.registry = Date.now() - t02;
     records = result.records;
+    withheld = (result.withheld ?? []).map((siret) => ({ connectorId: connector.id, id: siret.slice(0, 9), establishmentId: siret }));
     sweepConnectorId = connector.id;
     for (const n of result.notes) notes.push(n);
     lanes.push(result.coverage);
@@ -21992,14 +22169,14 @@ async function runScan(target, opts = {}) {
   const t0 = Date.now();
   const refConnectorId = sweepConnectorId ?? selection.sweep?.id;
   const refKeys = refConnectorId ? connectorById(refConnectorId)?.osmRefKeys ?? [] : [];
-  const { merged, undecided, declared, unlocated } = matchLanes(pois, records, refKeys);
+  const { merged, undecided, declared, alsoMatched, unlocated } = matchLanes(pois, records, refKeys);
   const registryWithCoordinates = records.length - unlocated.length;
   const registryLane = lanes.find((lane) => lane.lane === "registry");
   if (registryLane) registryLane.withCoordinates = registryWithCoordinates;
   if (registryLane && records.length > 0 && registryWithCoordinates === 0) {
     const explanation = `None of its ${records.length} records carries coordinates, so the scored fusion could not run: merged is 0 by construction, not because nothing matched.`;
     const existing = registryLane.reason?.trim();
-    registryLane.reason = existing ? `${existing}${/[.!?]$/.test(existing) ? "" : "."} ${explanation}` : explanation;
+    if (!existing?.includes(explanation)) registryLane.reason = existing ? `${existing}${/[.!?]$/.test(existing) ? "" : "."} ${explanation}` : explanation;
   }
   for (const [recordId, decision] of merged) {
     if (decision.note) note(`match: osm:${decision.osmId} \u2194 ${recordId}: ${decision.note}`);
@@ -22048,6 +22225,14 @@ async function runScan(target, opts = {}) {
     }
     records = records.map((r) => r.officers.length ? { ...r, officers: [] } : r);
     note(`--no-people: removed ${stripped} named individual(s); the run holds organisation data only`);
+  }
+  markDeclaredObjectors(places, [...records, ...withheld.map((w) => ({ ...w, prospectingOptOut: true, prospectingOptOutBasis: "diffusion" }))]);
+  const byKey = new Map(records.map((r) => [recordKey(r), r]));
+  for (const { osmId, recordId } of alsoMatched) {
+    const place = poiPlaces.get(osmId);
+    const record2 = byKey.get(recordId);
+    if (!place || place.registry || record2?.prospectingOptOut !== true) continue;
+    place.objectingCompany ??= { connectorId: record2.connectorId, id: record2.id, basis: record2.prospectingOptOutBasis, how: "same-shopfront" };
   }
   let optedOut = [];
   if (!opts.includeOptedOut) {
@@ -22134,9 +22319,20 @@ function runBindsNoPeople(runDir) {
 function withoutOfficers(record2) {
   return record2.officers.length ? { ...record2, officers: [] } : record2;
 }
+function namesOn(place) {
+  const officers = (place.registry?.officers ?? []).flatMap(
+    (o) => o.denomination ? [] : [`${o.prenoms ?? ""} ${o.nom ?? ""}`, `${o.nom ?? ""} ${o.prenoms ?? ""}`]
+  );
+  return [...place.contacts.people.map((p) => p.value), ...officers].map((n) => n.trim()).filter((n) => n.includes(" ")).sort((a, b) => b.length - a.length);
+}
+function maskNames(text3, names) {
+  return names.reduce((t, name) => t?.replace(new RegExp(escapeRegExp(name), "giu"), "[name removed]"), text3);
+}
 function withoutPeople(place) {
+  const names = namesOn(place);
   return {
     ...place,
+    ...place.score ? { score: { ...place.score, why: maskNames(place.score.why, names), angle: maskNames(place.score.angle, names) } } : {},
     registry: place.registry ? withoutOfficers(place.registry) : place.registry,
     contacts: { ...place.contacts, people: [] }
   };
@@ -24575,6 +24771,22 @@ function isFactual(unit) {
 function normalizeForSearch(s) {
   return foldAccents(s).toLowerCase().replace(/[\s.()-]/g, "");
 }
+var CONTACT_SEPARATOR = "[\\s.()-]*";
+function holdsWhole(kind, text3, value) {
+  if (kind === "email") {
+    const address = new RegExp(`(?<![\\p{L}\\p{N}_.+%-]|[\\p{L}\\p{N}]')${escapeRegExp(value)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, "iu");
+    return address.test(text3);
+  }
+  if (kind === "phone") {
+    const wanted = normalizeForSearch(value);
+    return (text3.match(/\+?\(?\+?\d(?:[^\S\n]|[\d.()-])*/g) ?? []).some((number) => normalizeForSearch(number) === wanted);
+  }
+  if (kind === "person") {
+    const letters = [...normalizeForSearch(value)].map(escapeRegExp).join(CONTACT_SEPARATOR);
+    return new RegExp(`(?<![\\p{L}\\p{N}]|\\p{L}-)${letters}(?![\\p{L}\\p{N}]|-\\p{L})`, "u").test(foldAccents(text3).toLowerCase());
+  }
+  return normalizeForSearch(text3).includes(normalizeForSearch(value));
+}
 function emailsIn(text3) {
   return new Set((text3.match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).map((email) => email.toLowerCase()));
 }
@@ -24705,7 +24917,7 @@ function runCheck(input) {
         );
         continue;
       }
-      if (!searchable(item.from, text3).includes(normalizeForSearch(item.value))) {
+      if (!searchable(item.from, text3).includes(normalizeForSearch(item.value)) || !holdsWhole(item.kind, text3, item.value)) {
         err(
           "contact-not-on-page",
           `${place.id} \xB7 ${item.kind} ${item.value}`,
@@ -26189,7 +26401,11 @@ function readDossiers(runDir, places) {
   return out2;
 }
 function buildAll(places, manifest, opts = {}) {
-  if (opts.runDir) places = [...places, ...readOptedOut(opts.runDir)];
+  if (opts.runDir) {
+    places = [...places, ...readOptedOut(opts.runDir)];
+    const filed = readJsonSafe(join26(opts.runDir, "registry.json"));
+    if (Array.isArray(filed)) markDeclaredObjectors(places, filed);
+  }
   const { kept, optedOut } = splitOptedOut(places);
   const shown = Boolean(opts.includeOptedOut) || bindsOptedOut(manifest);
   if (!shown) places = kept;
@@ -26202,7 +26418,8 @@ function buildAll(places, manifest, opts = {}) {
   const objecting = shown ? splitOptedOut(places).optedOut : optedOut;
   const optOut = { shown, count: objecting.length, reasons: optOutReasons(objecting) };
   const visible = ranked(places).slice(0, HTML_ROW_CAP);
-  const ctx = opts.runDir ? { ...collectEvidence(opts.runDir, visible), dossiers: readDossiers(opts.runDir, visible) } : {};
+  const dossiers = opts.runDir ? readDossiers(opts.runDir, visible) : /* @__PURE__ */ new Map();
+  const ctx = opts.runDir && !noPeople ? { ...collectEvidence(opts.runDir, visible), dossiers } : {};
   const files = [
     { path: "PROSPECTS.csv", content: toCsv(places, opts) },
     {
@@ -26216,10 +26433,10 @@ function buildAll(places, manifest, opts = {}) {
     { path: "REPORT.md", content: buildReport(places, manifest, { selection, optOut }) },
     { path: "index.html", content: buildHtml(places, manifest, { ...ctx, selection, optOut }) }
   ];
-  if (feedback?.entries.length) files.push({ path: "FEEDBACK.json", content: JSON.stringify(feedback, null, 2) + "\n" });
+  if (feedback?.entries.length && !noPeople) files.push({ path: "FEEDBACK.json", content: JSON.stringify(feedback, null, 2) + "\n" });
   const privacy = noPeople ? void 0 : buildPrivacyNote(places, manifest);
   if (privacy) files.push({ path: "PRIVACY.md", content: privacy });
-  return { files, selection, optOut };
+  return { files, selection, optOut, withheldDossiers: noPeople ? dossiers.size : 0 };
 }
 
 // src/mcp/adapter.ts
@@ -26227,7 +26444,7 @@ import { join as join33 } from "path";
 import { readFileSync as readFileSync23 } from "fs";
 
 // src/tenders/commands.ts
-import { copyFileSync, existsSync as existsSync24, mkdirSync as mkdirSync13, readFileSync as readFileSync22, readdirSync as readdirSync12 } from "fs";
+import { existsSync as existsSync24, mkdirSync as mkdirSync13, readFileSync as readFileSync22, readdirSync as readdirSync11 } from "fs";
 import { join as join32 } from "path";
 
 // src/tenders/awards.ts
@@ -26375,7 +26592,7 @@ function awardsMarkdown(a, opts) {
   const lines = [`# Awards \u2014 ${mdInline(opts.title)}`, ""];
   if (opts.truncated)
     lines.push(
-      "> \u26A0 **This analysis is TRUNCATED**: at least one source stopped before the end of its answer. Rankings below are over what was read, not over the market.",
+      "> \u26A0 **This analysis is TRUNCATED**: at least one source stopped before the end of its answer, or was not asked. Rankings below are over what was read, not over the market.",
       ""
     );
   if (opts.gaps.length) lines.push(`> Coverage: ${mdInline(opts.gaps.join("; "))}.`, "");
@@ -27103,6 +27320,22 @@ function datesOn(line, order) {
   for (const m of line.matchAll(DATE)) out2.push(...m[1] ? [m[1]] : numericDays(m[2], m[3], m[4], order));
   return out2;
 }
+var ZONE = String.raw`(?:\(?(?:UTC|GMT)?\s?([+-]\d{1,2}(?::?\d{2})?)|\(?(Z|UTC|GMT|CEST|CET|MESZ|MEZ)\b)`;
+var CLOCK = String.raw`(\d{1,2})(?:(?:[:h]\s?|\.(?=\d{2}\s?Uhr))(\d{2})(?::\d{2}(?:\.\d+)?)?|\s?(?=h\b|Uhr|[ap]\.?m\b))\s?(h\b|Uhr|[ap]\.?m\b\.?)?\s?${ZONE}?`;
+var DAY = String.raw`\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4}`;
+function momentsOn(line, order) {
+  const out2 = [];
+  const read2 = (days, h, min, half, zone) => {
+    let hour = Number(h);
+    if (/^p/i.test(half ?? "") && hour < 12) hour += 12;
+    if (/^a/i.test(half ?? "") && hour === 12) hour = 0;
+    if (hour > 24 || Number(min ?? 0) > 59) return;
+    for (const day of datesOn(days, order)) out2.push({ day, time: `${String(hour).padStart(2, "0")}:${min ?? "00"}`, zone });
+  };
+  for (const m of line.matchAll(new RegExp(`(${DAY})(?:T|[^\\d\\n]{1,24}?)${CLOCK}`, "gi"))) read2(m[1], m[2], m[3], m[4], m[5] ?? m[6]);
+  for (const m of line.matchAll(new RegExp(`(?<![\\d:T.-])${CLOCK}[^\\d\\n]{1,12}(${DAY})`, "gi"))) read2(m[6], m[1], m[2], m[3], m[4] ?? m[5]);
+  return out2;
+}
 function runTenderCheck(input) {
   const { runDir, tenders, manifest } = input;
   const profile = input.profile ?? profileFromRun(runDir);
@@ -27181,7 +27414,23 @@ function runTenderCheck(input) {
         for (const [i, line] of text3.split("\n").entries()) {
           if (!DEADLINE_WORDS.test(line)) continue;
           const dates = datesOn(line, dateOrderFor(t.country));
-          if (!dates.length) continue;
+          if (!dates.length) {
+            if (day && /\b20\d{2}\b/.test(line))
+              warn(
+                "deadline-unread",
+                `${rel}:${i + 1}`,
+                `a deadline written in words was not compared with the notice's ${t.deadline}. Write it as the notice does.`
+              );
+            continue;
+          }
+          const compared = momentsOn(line, dateOrderFor(t.country)).map((at) => ({ ...at, same: t.deadline ? sameMoment(t.deadline, at.day, at) : void 0 }));
+          if (compared.some((at) => at.same)) continue;
+          if (compared.some((at) => at.day === day && at.same === false))
+            err(
+              "deadline-mismatch",
+              `${rel}:${i + 1}`,
+              `states ${compared.map((at) => `${at.day} ${at.time}${at.zone ?? ""}`).join(", ")} as the deadline; the notice publishes ${t.deadline}. Write the time as the notice does, or with its UTC offset.`
+            );
           if (day && !dates.includes(day))
             err("deadline-mismatch", `${rel}:${i + 1}`, `states ${dates.join(", ")} as the deadline; the notice publishes ${t.deadline}.`);
           if (!day && !citationRe().test(line))
@@ -27213,7 +27462,7 @@ function runTenderCheck(input) {
     warn(
       "coverage-gap",
       g.country,
-      g.coverage === "none" ? "no API source serves this country: only the web lane can see its market." : "only an above-threshold source served this country: contracts below the EU thresholds are not in this run."
+      g.reason ? `the source that serves this country was not asked: ${g.reason}` : g.coverage === "none" ? "no API source serves this country: only the web lane can see its market." : "only an above-threshold source served this country: contracts below the EU thresholds are not in this run."
     );
   }
   if (!dirs.length) warn("no-bids", "bids/", "no bid has been drafted yet; only the verdicts and pages were checked.");
@@ -27226,8 +27475,8 @@ function runTenderCheck(input) {
 }
 
 // src/tenders/notice.ts
-import { mkdirSync as mkdirSync11, rmSync as rmSync8, writeFileSync as writeFileSync9 } from "fs";
-import { tmpdir as tmpdir4 } from "os";
+import { mkdirSync as mkdirSync11, rmSync as rmSync9, writeFileSync as writeFileSync9 } from "fs";
+import { tmpdir as tmpdir5 } from "os";
 import { join as join29 } from "path";
 var DOC_LINK = /href\s*=\s*["']([^"'#]+\.(?:pdf|docx?|odt|xlsx?|ods|zip|rtf)(?:\?[^"']*)?)["']/gi;
 var WALL = /(s['’]identifier|vous identifier|identifiez[- ]vous|créer un compte|cr[ée]er votre compte|bordereau de retrait|mot de passe|connexion requise|se connecter|anmelden|registrieren|passwort|login|log in|sign in|password|register to|inscripción|registrarse|contraseña|accedi|registrati|zaloguj|hasło|inloggen|registreren|wachtwoord)/i;
@@ -27294,7 +27543,7 @@ function storePage(runDir, t, store, title, url, role, text3, extractor) {
 }
 var MAX_ARCHIVE_MEMBER_BYTES = 128 * 1024 * 1024;
 async function zipMembers(runDir, t, store, url, bytes, max) {
-  const scratch = join29(tmpdir4(), `ultraprospect-dce-${process.pid}-${Date.now()}.zip`);
+  const scratch = join29(tmpdir5(), `ultraprospect-dce-${process.pid}-${Date.now()}.zip`);
   writeFileSync9(scratch, bytes);
   const pages = [];
   let skipped = 0;
@@ -27340,7 +27589,7 @@ async function zipMembers(runDir, t, store, url, bytes, max) {
   } catch (e) {
     return { pages, note: `the archive could not be read: ${e.message}` };
   } finally {
-    rmSync8(scratch, { force: true });
+    rmSync9(scratch, { force: true });
   }
   const notes = [
     skipped ? `${skipped} archive member(s) not read (no extractable text, unsupported format, or past --max-pages)` : "",
@@ -27444,6 +27693,161 @@ async function readNotice(runDir, t, store, opts = {}) {
     notes.push("the notice record carries no documents link \u2014 read the notice page for where the DCE is published.");
   }
   return { pages, documentsAccess: access, documentsNote: notes.join(" ") || void 0, documents };
+}
+
+// src/tenders/search.ts
+import { existsSync as existsSync22, mkdirSync as mkdirSync12, readFileSync as readFileSync21 } from "fs";
+import { join as join30 } from "path";
+
+// src/tenders/dedupe.ts
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function procedureUuids(t) {
+  return t.aliases.filter((a) => UUID.test(a)).map((a) => a.toLowerCase());
+}
+function joinKeys(t) {
+  return procedureUuids(t).map((a) => `${t.kind}|${a}`);
+}
+function dedupeTenders(input) {
+  const byKey = /* @__PURE__ */ new Map();
+  const out2 = [];
+  const merged = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  for (const t of input) {
+    if (seenIds.has(t.id)) continue;
+    seenIds.add(t.id);
+    const keys = joinKeys(t);
+    const hit = keys.map((k) => byKey.get(k)).find(Boolean);
+    if (hit && hit.connectorId !== t.connectorId) {
+      hit.aliases = [.../* @__PURE__ */ new Set([...hit.aliases, ...t.aliases, t.id])];
+      if (!hit.cpv.length && t.cpv.length) hit.cpv = t.cpv;
+      if (!hit.value && t.value) hit.value = t.value;
+      if (!hit.deadline && t.deadline) {
+        hit.deadline = t.deadline;
+        hit.status = statusFromDeadline(hit.kind, hit.deadline);
+      }
+      if (!hit.documentsUrl && t.documentsUrl) hit.documentsUrl = t.documentsUrl;
+      if (!hit.criteria.length && t.criteria.length) hit.criteria = t.criteria;
+      if (!hit.places.length && t.places.length) hit.places = t.places;
+      for (const a of t.awards) if (a.supplier.legalId && !hit.awards.some((x) => x.supplier.legalId === a.supplier.legalId)) hit.awards.push(a);
+      for (const a of hit.awards) {
+        if (a.supplier.legalId) continue;
+        const twin = t.awards.find((x) => x.supplier.legalId && nameSimilarity(x.supplier.name, a.supplier.name) >= 0.85);
+        if (twin)
+          Object.assign(a, {
+            supplier: { ...a.supplier, legalId: twin.supplier.legalId },
+            durationMonths: a.durationMonths ?? twin.durationMonths,
+            date: a.date ?? twin.date
+          });
+      }
+      hit.national = { ...hit.national, alsoPublishedAs: [...hit.national?.alsoPublishedAs ?? [], t.id] };
+      merged.push({ kept: hit.id, dropped: t.id, key: keys.find((k) => byKey.get(k) === hit).split("|")[1] });
+      for (const k of keys) byKey.set(k, hit);
+      continue;
+    }
+    for (const k of keys) byKey.set(k, t);
+    out2.push(t);
+  }
+  const pairs = [];
+  const calls = out2.filter((t) => t.kind === "call");
+  for (let i = 0; i < calls.length; i++) {
+    for (let j = i + 1; j < calls.length; j++) {
+      const a = calls[i];
+      const b = calls[j];
+      if (a.connectorId === b.connectorId || a.country !== b.country) continue;
+      const da = dayOf(a.deadline);
+      if (!da || da !== dayOf(b.deadline)) continue;
+      const title = nameSimilarity(a.title, b.title);
+      if (!a.buyer.name.trim() || !b.buyer.name.trim()) {
+        if (title >= 0.8)
+          pairs.push({
+            keep: a.id,
+            drop: b.id,
+            score: Math.round(title * 100) / 100,
+            why: `same deadline ${da}; title ${Math.round(title * 100)}% alike; one side names no buyer; no shared procedure id`
+          });
+        continue;
+      }
+      const buyer = nameSimilarity(a.buyer.name, b.buyer.name);
+      if (buyer < 0.6) continue;
+      const score = Math.round((0.5 * buyer + 0.5 * title) * 100) / 100;
+      if (score >= 0.55)
+        pairs.push({
+          keep: a.id,
+          drop: b.id,
+          score,
+          why: `same deadline ${da}; buyer ${Math.round(buyer * 100)}% alike, title ${Math.round(title * 100)}% alike; no shared procedure id`
+        });
+    }
+  }
+  return { tenders: out2, merged, pairs };
+}
+
+// src/tenders/search.ts
+var NOT_RUN = "not run:";
+function laneOf(c, q, out2, error) {
+  return {
+    lane: "tenders",
+    connectorId: c.id,
+    coverage: c.coverage,
+    kinds: c.kinds.filter((k) => q.kinds.includes(k)),
+    requested: q.limit,
+    returned: out2?.tenders.length ?? 0,
+    truncated: error ? true : out2?.truncated ?? false,
+    reason: error ?? out2?.reason,
+    total: out2?.total
+  };
+}
+async function runTenderSearch(q, connectors, opts = {}) {
+  const raw = {};
+  const lanes = [];
+  const notes = [];
+  const askable = connectors.filter((c) => c.kinds.some((k) => q.kinds.includes(k)));
+  const answers = await mapLimit(askable, opts.concurrency ?? 4, async (c) => {
+    const avail = opts.fixture ? { available: true } : c.availability();
+    if (!avail.available) return { c, avail };
+    let out2;
+    let error;
+    try {
+      if (opts.fixture) {
+        const file = join30(opts.fixture, "raw", `${c.id}.json`);
+        out2 = existsSync22(file) ? JSON.parse(readFileSync21(file, "utf8")) : {
+          tenders: [],
+          truncated: true,
+          reason: "not in the fixture: it failed or was not asked when the fixture was recorded",
+          notes: [`${c.id}: no fixture recorded`]
+        };
+      } else {
+        opts.onProgress?.(`  ${c.id}: asking\u2026`);
+        out2 = await c.search(q);
+      }
+    } catch (e) {
+      error = `${c.id} failed: ${e.message}`;
+    }
+    const lane = laneOf(c, q, out2, error);
+    opts.onProgress?.(`  ${c.id}: ${out2?.tenders.length ?? 0} notice(s)${lane.truncated ? ` \u2014 PARTIAL: ${lane.reason}` : ""}`);
+    return { c, avail, out: out2, lane };
+  });
+  for (const { c, avail, out: out2, lane } of answers) {
+    if (!avail.available) {
+      lanes.push({ ...laneOf(c, q, void 0), truncated: true, reason: `${NOT_RUN} ${avail.reason}` });
+      notes.push(`${c.id}: ${avail.reason}`);
+      continue;
+    }
+    if (out2) raw[c.id] = out2;
+    for (const n of out2?.notes ?? []) notes.push(n);
+    lanes.push(lane);
+  }
+  const all = Object.values(raw).flatMap((r) => r.tenders);
+  const d = dedupeTenders(all);
+  if (d.merged.length)
+    notes.push(`${d.merged.length} notice(s) were the same procedure published twice (shared eForms procedure id); the national copy was kept.`);
+  if (d.pairs.length) notes.push(`${d.pairs.length} look-alike pair(s) share no id: listed in TENDERS.todo.json, not merged.`);
+  return { tenders: d.tenders, lanes, raw, merged: d.merged, pairs: d.pairs, notes, found: all.length };
+}
+function recordFixture2(dir2, raw, query) {
+  if (!isNoWrite()) mkdirSync12(join30(dir2, "raw"), { recursive: true });
+  for (const [id, out2] of Object.entries(raw)) writeArtifact(join30(dir2, "raw", `${id}.json`), JSON.stringify(out2, null, 2) + "\n");
+  writeArtifact(join30(dir2, "query.json"), JSON.stringify(query, null, 2) + "\n");
 }
 
 // src/tenders/verdicts.ts
@@ -27599,11 +28003,13 @@ var COVERAGE_WORDS = {
 function coverageSentence(m) {
   const lanes = m.lanes;
   const answered3 = lanes.filter((l) => l.returned > 0).map((l) => l.connectorId);
-  const partial = lanes.filter((l) => l.truncated).map((l) => l.connectorId);
+  const unasked = lanes.filter((l) => l.reason?.startsWith(NOT_RUN));
+  const partial = lanes.filter((l) => l.truncated && !unasked.includes(l)).map((l) => l.connectorId);
   const parts = [`${m.tenderCounts.kept} notice(s) kept from ${answered3.length} source(s)${answered3.length ? ` (${answered3.join(", ")})` : ""}`];
   if (partial.length) parts.push(`PARTIAL: ${partial.join(", ")} stopped before the end of their answer`);
-  const above = (m.gaps ?? []).filter((g) => g.coverage === "above-threshold").map((g) => g.country.toUpperCase());
-  const none = (m.gaps ?? []).filter((g) => g.coverage === "none").map((g) => g.country.toUpperCase());
+  if (unasked.length) parts.push(`NOT ASKED: ${unasked.map((l) => `${l.connectorId} (${l.reason.slice(NOT_RUN.length).trim()})`).join("; ")}`);
+  const above = (m.gaps ?? []).filter((g) => g.coverage === "above-threshold" && !g.reason).map((g) => g.country.toUpperCase());
+  const none = (m.gaps ?? []).filter((g) => g.coverage === "none" && !g.reason).map((g) => g.country.toUpperCase());
   if (above.length) parts.push(`${above.join(", ")}: above-threshold only \u2014 the national market below the EU thresholds is not in this run`);
   if (none.length) parts.push(`${none.join(", ")}: no API source \u2014 only the web lane can see these`);
   return `${parts.join(". ")}.`;
@@ -27612,7 +28018,7 @@ function tendersReport(tenders, m) {
   const lines = [`# Tenders \u2014 ${mdInline(m.slug)}`, ""];
   if (m.truncated)
     lines.push(
-      "> \u26A0 **This run is TRUNCATED.** At least one source stopped before the end of its answer; the lists below are what was read, not the market.",
+      "> \u26A0 **This run is TRUNCATED.** At least one source stopped before the end of its answer, or was not asked; the lists below are what was read, not the market.",
       ""
     );
   lines.push(mdInline(coverageSentence(m)), "");
@@ -27658,7 +28064,7 @@ function tendersHtml(tenders, m) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tenders \u2014 ${esc2(m.slug)}</title>
 <style>body{font:14px/1.45 system-ui,sans-serif;margin:2rem;color:#1b1b1b}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:.4rem .5rem;text-align:left;vertical-align:top}th{cursor:pointer;background:#f6f6f6;position:sticky;top:0}.warn{background:#fff4e5;border-left:4px solid #e69500;padding:.6rem 1rem;margin:1rem 0}</style></head><body>
 <h1>Tenders \u2014 ${esc2(m.slug)}</h1>
-${m.truncated ? `<p class="warn"><strong>This run is truncated.</strong> At least one source stopped before the end of its answer.</p>` : ""}
+${m.truncated ? `<p class="warn"><strong>This run is truncated.</strong> At least one source stopped before the end of its answer, or was not asked.</p>` : ""}
 <p>${esc2(coverageSentence(m))}</p>
 <table id="t"><thead><tr><th>Decision</th><th>Fit</th><th>Status</th><th>Deadline</th><th>Country</th><th>Buyer</th><th>Title</th><th>Value</th><th>Source</th></tr></thead><tbody>
 ${rows}
@@ -27670,15 +28076,18 @@ ${rows}
 }
 
 // src/tenders/run.ts
-import { existsSync as existsSync22, readdirSync as readdirSync11 } from "fs";
-import { join as join30, resolve as resolve2 } from "path";
+import { existsSync as existsSync23 } from "fs";
+import { join as join31, resolve as resolve2 } from "path";
+function gapMeaning(g) {
+  if (g.reason) return `its source was not asked \u2014 ${g.reason}`;
+  return g.coverage === "none" ? "no API source; the web lane is the only way in" : "above-threshold only; the national market below is not here";
+}
 function isTenderManifest(m) {
   return m?.kind === "tenders";
 }
 function newTenderRun(outRoot, label) {
   const slug = slugify(`tenders-${label}`).slice(0, 60) || "tenders";
-  const dir2 = join30(resolve2(outRoot), "runs", `${slug}-${runId()}`);
-  return { dir: dir2, slug };
+  return { dir: claimRunDir(resolve2(outRoot), `${slug}-${runId()}`), slug };
 }
 function emptyTenderManifest(label, query) {
   const base4 = emptyManifest(label);
@@ -27694,30 +28103,29 @@ function emptyTenderManifest(label, query) {
 }
 function resolveTenderRun(pathOrRoot) {
   const p = resolve2(pathOrRoot);
-  if (existsSync22(join30(p, "manifest.json"))) {
+  if (existsSync23(join31(p, "manifest.json"))) {
     if (!isTenderManifest(readManifest(p)))
       throw new Error(`${p} is a territory run, not a tenders run \u2014 start one with \`ultraprospect tenders\``);
     return p;
   }
-  const runsDir = existsSync22(join30(p, "runs")) ? join30(p, "runs") : p;
-  if (!existsSync22(runsDir)) throw new Error(`no run directory at ${p}`);
-  const candidates2 = readdirSync11(runsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, m: readManifest(join30(runsDir, e.name)) })).filter((c) => isTenderManifest(c.m)).sort((a, b) => String(a.m.builtAt).localeCompare(String(b.m.builtAt)) || a.name.localeCompare(b.name));
-  const newest = candidates2.at(-1);
+  const runsDir = existsSync23(join31(p, "runs")) ? join31(p, "runs") : p;
+  if (!existsSync23(runsDir)) throw new Error(`no run directory at ${p}`);
+  const newest = newestRun(runsDir, isTenderManifest);
   if (!newest) throw new Error(`no tenders run under ${runsDir} \u2014 start one with \`ultraprospect tenders\``);
-  return join30(runsDir, newest.name);
+  return newest;
 }
 function requireTenderManifest(runDir) {
   const m = readManifest(runDir);
-  if (!isTenderManifest(m)) throw new Error(`${join30(runDir, "manifest.json")} is missing or not a tenders run`);
+  if (!isTenderManifest(m)) throw new Error(`${join31(runDir, "manifest.json")} is missing or not a tenders run`);
   return m;
 }
 function readTenders(runDir) {
-  const t = readJsonSafe(join30(runDir, "tenders.json"));
-  if (!t) throw new Error(`${join30(runDir, "tenders.json")} is missing \u2014 run \`ultraprospect tenders\` first`);
+  const t = readJsonSafe(join31(runDir, "tenders.json"));
+  if (!t) throw new Error(`${join31(runDir, "tenders.json")} is missing \u2014 run \`ultraprospect tenders\` first`);
   return t;
 }
 function writeTenders(runDir, tenders) {
-  writeArtifact(join30(runDir, "tenders.json"), JSON.stringify(tenders, null, 2) + "\n");
+  writeArtifact(join31(runDir, "tenders.json"), JSON.stringify(tenders, null, 2) + "\n");
 }
 function tenderLicences(lanes) {
   const out2 = [];
@@ -27737,155 +28145,6 @@ function recount(manifest, tenders) {
   c.withPages = tenders.filter((t) => (t.pages?.length ?? 0) > 0).length;
   c.judged = tenders.filter((t) => t.verdict).length;
   manifest.counts.places = tenders.length;
-}
-
-// src/tenders/search.ts
-import { existsSync as existsSync23, mkdirSync as mkdirSync12, readFileSync as readFileSync21 } from "fs";
-import { join as join31 } from "path";
-
-// src/tenders/dedupe.ts
-var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function procedureUuids(t) {
-  return t.aliases.filter((a) => UUID.test(a)).map((a) => a.toLowerCase());
-}
-function joinKeys(t) {
-  return procedureUuids(t).map((a) => `${t.kind}|${a}`);
-}
-function dedupeTenders(input) {
-  const byKey = /* @__PURE__ */ new Map();
-  const out2 = [];
-  const merged = [];
-  const seenIds = /* @__PURE__ */ new Set();
-  for (const t of input) {
-    if (seenIds.has(t.id)) continue;
-    seenIds.add(t.id);
-    const keys = joinKeys(t);
-    const hit = keys.map((k) => byKey.get(k)).find(Boolean);
-    if (hit && hit.connectorId !== t.connectorId) {
-      hit.aliases = [.../* @__PURE__ */ new Set([...hit.aliases, ...t.aliases, t.id])];
-      if (!hit.cpv.length && t.cpv.length) hit.cpv = t.cpv;
-      if (!hit.value && t.value) hit.value = t.value;
-      if (!hit.deadline && t.deadline) {
-        hit.deadline = t.deadline;
-        hit.status = statusFromDeadline(hit.kind, hit.deadline);
-      }
-      if (!hit.documentsUrl && t.documentsUrl) hit.documentsUrl = t.documentsUrl;
-      if (!hit.criteria.length && t.criteria.length) hit.criteria = t.criteria;
-      if (!hit.places.length && t.places.length) hit.places = t.places;
-      for (const a of t.awards) if (a.supplier.legalId && !hit.awards.some((x) => x.supplier.legalId === a.supplier.legalId)) hit.awards.push(a);
-      for (const a of hit.awards) {
-        if (a.supplier.legalId) continue;
-        const twin = t.awards.find((x) => x.supplier.legalId && nameSimilarity(x.supplier.name, a.supplier.name) >= 0.85);
-        if (twin)
-          Object.assign(a, {
-            supplier: { ...a.supplier, legalId: twin.supplier.legalId },
-            durationMonths: a.durationMonths ?? twin.durationMonths,
-            date: a.date ?? twin.date
-          });
-      }
-      hit.national = { ...hit.national, alsoPublishedAs: [...hit.national?.alsoPublishedAs ?? [], t.id] };
-      merged.push({ kept: hit.id, dropped: t.id, key: keys.find((k) => byKey.get(k) === hit).split("|")[1] });
-      for (const k of keys) byKey.set(k, hit);
-      continue;
-    }
-    for (const k of keys) byKey.set(k, t);
-    out2.push(t);
-  }
-  const pairs = [];
-  const calls = out2.filter((t) => t.kind === "call");
-  for (let i = 0; i < calls.length; i++) {
-    for (let j = i + 1; j < calls.length; j++) {
-      const a = calls[i];
-      const b = calls[j];
-      if (a.connectorId === b.connectorId || a.country !== b.country) continue;
-      const da = dayOf(a.deadline);
-      if (!da || da !== dayOf(b.deadline)) continue;
-      const title = nameSimilarity(a.title, b.title);
-      if (!a.buyer.name.trim() || !b.buyer.name.trim()) {
-        if (title >= 0.8)
-          pairs.push({
-            keep: a.id,
-            drop: b.id,
-            score: Math.round(title * 100) / 100,
-            why: `same deadline ${da}; title ${Math.round(title * 100)}% alike; one side names no buyer; no shared procedure id`
-          });
-        continue;
-      }
-      const buyer = nameSimilarity(a.buyer.name, b.buyer.name);
-      if (buyer < 0.6) continue;
-      const score = Math.round((0.5 * buyer + 0.5 * title) * 100) / 100;
-      if (score >= 0.55)
-        pairs.push({
-          keep: a.id,
-          drop: b.id,
-          score,
-          why: `same deadline ${da}; buyer ${Math.round(buyer * 100)}% alike, title ${Math.round(title * 100)}% alike; no shared procedure id`
-        });
-    }
-  }
-  return { tenders: out2, merged, pairs };
-}
-
-// src/tenders/search.ts
-function laneOf(c, q, out2, error) {
-  return {
-    lane: "tenders",
-    connectorId: c.id,
-    coverage: c.coverage,
-    kinds: c.kinds.filter((k) => q.kinds.includes(k)),
-    requested: q.limit,
-    returned: out2?.tenders.length ?? 0,
-    truncated: error ? true : out2?.truncated ?? false,
-    reason: error ?? out2?.reason,
-    total: out2?.total
-  };
-}
-async function runTenderSearch(q, connectors, opts = {}) {
-  const raw = {};
-  const lanes = [];
-  const notes = [];
-  const askable = connectors.filter((c) => c.kinds.some((k) => q.kinds.includes(k)));
-  const answers = await mapLimit(askable, opts.concurrency ?? 4, async (c) => {
-    const avail = c.availability();
-    if (!avail.available) return { c, avail };
-    let out2;
-    let error;
-    try {
-      if (opts.fixture) {
-        const file = join31(opts.fixture, "raw", `${c.id}.json`);
-        out2 = existsSync23(file) ? JSON.parse(readFileSync21(file, "utf8")) : { tenders: [], truncated: false, notes: [`${c.id}: no fixture recorded`] };
-      } else {
-        opts.onProgress?.(`  ${c.id}: asking\u2026`);
-        out2 = await c.search(q);
-      }
-    } catch (e) {
-      error = `${c.id} failed: ${e.message}`;
-    }
-    const lane = laneOf(c, q, out2, error);
-    opts.onProgress?.(`  ${c.id}: ${out2?.tenders.length ?? 0} notice(s)${lane.truncated ? ` \u2014 PARTIAL: ${lane.reason}` : ""}`);
-    return { c, avail, out: out2, lane };
-  });
-  for (const { c, avail, out: out2, lane } of answers) {
-    if (!avail.available) {
-      lanes.push({ ...laneOf(c, q, void 0), truncated: true, reason: `not run: ${avail.reason}` });
-      notes.push(`${c.id}: ${avail.reason}`);
-      continue;
-    }
-    if (out2) raw[c.id] = out2;
-    for (const n of out2?.notes ?? []) notes.push(n);
-    lanes.push(lane);
-  }
-  const all = Object.values(raw).flatMap((r) => r.tenders);
-  const d = dedupeTenders(all);
-  if (d.merged.length)
-    notes.push(`${d.merged.length} notice(s) were the same procedure published twice (shared eForms procedure id); the national copy was kept.`);
-  if (d.pairs.length) notes.push(`${d.pairs.length} look-alike pair(s) share no id: listed in TENDERS.todo.json, not merged.`);
-  return { tenders: d.tenders, lanes, raw, merged: d.merged, pairs: d.pairs, notes, found: all.length };
-}
-function recordFixture2(dir2, raw, query) {
-  mkdirSync12(join31(dir2, "raw"), { recursive: true });
-  for (const [id, out2] of Object.entries(raw)) writeArtifact(join31(dir2, "raw", `${id}.json`), JSON.stringify(out2, null, 2) + "\n");
-  writeArtifact(join31(dir2, "query.json"), JSON.stringify(query, null, 2) + "\n");
 }
 
 // src/tenders/watch.ts
@@ -27955,6 +28214,17 @@ function kindsFor(status) {
   if (status === "all") return ["call", "award", "prior", "modification", "cancellation"];
   return ["call"];
 }
+function gapsLeft(countries, connectors, lanes) {
+  const unasked = new Map(lanes.filter((l) => l.reason?.startsWith(NOT_RUN)).map((l) => [l.connectorId, l.reason.slice(NOT_RUN.length).trim()]));
+  const asked = new Set(lanes.map((l) => l.connectorId).filter((id) => !unasked.has(id)));
+  return coverageGaps(
+    countries,
+    connectors.filter((c) => asked.has(c.id))
+  ).map((gap) => {
+    const reason = connectors.filter((c) => unasked.has(c.id) && servesCountry2(c, gap.country)).map((c) => unasked.get(c.id))[0];
+    return reason ? { ...gap, reason } : gap;
+  });
+}
 async function startTenders(input) {
   let profile;
   const profileProblems = [];
@@ -27984,21 +28254,20 @@ async function startTenders(input) {
     match: input.match,
     limit: input.limit ?? 200
   };
-  const { connectors, gaps } = tenderConnectorsFor(countries, { only: input.sources });
+  const { connectors } = tenderConnectorsFor(countries, { only: input.sources });
   if (input.sources?.length) {
     const unknown = input.sources.filter((s) => !TENDER_CONNECTORS.some((c) => c.id === s));
     if (unknown.length) throw new TenderUsageError(`unknown --source: ${unknown.join(", ")}. doctor lists them.`);
   }
   const label = countries.length ? countries.slice(0, 4).join("-") + (countries.length > 4 ? "-more" : "") : "world";
   const { dir: dir2 } = newTenderRun(input.out, `${label}${cpv.length ? `-cpv${cpv.slice(0, 2).join("-")}` : ""}`);
-  if (!isNoWrite()) mkdirSync13(dir2, { recursive: true });
   input.onProgress?.(`tenders: ${connectors.length} source(s) for ${countries.join(", ") || "every country they cover"}`);
   const res = await runTenderSearch(query, connectors, { fixture: input.fixture, onProgress: input.onProgress });
   if (input.record) recordFixture2(input.record, res.raw, query);
   const manifest = emptyTenderManifest(label, { ...query, profile: input.profilePath ? "profile.json" : void 0, sources: connectors.map((c) => c.id) });
   manifest.lanes = res.lanes;
-  manifest.truncated = res.lanes.some((l) => l.truncated && !String(l.reason ?? "").startsWith("not run:"));
-  manifest.gaps = gaps;
+  manifest.truncated = res.lanes.some((l) => l.truncated);
+  manifest.gaps = gapsLeft(countries, connectors, res.lanes);
   manifest.notes = [...res.notes, ...profileProblems.map((p) => `profile: ${p}`)];
   manifest.licences = tenderLicences(res.lanes);
   manifest.tenderCounts.found = res.found;
@@ -28008,11 +28277,14 @@ async function startTenders(input) {
   if (!isNoWrite()) mkdirSync13(join32(dir2, "raw"), { recursive: true });
   for (const [id, out2] of Object.entries(res.raw)) writeJson2(dir2, join32("raw", `${id}.json`), out2);
   writeTenders(dir2, res.tenders);
-  if (input.profilePath && profile) copyFileSync(input.profilePath, join32(dir2, "profile.json"));
+  if (input.profilePath && profile) keepProfile(dir2, input.profilePath);
   const todo = buildTendersTodo(res.tenders, res.pairs, profile ? "profile.json" : void 0);
   writeJson2(dir2, "TENDERS.todo.json", todo);
   writeRunManifest(dir2, manifest);
   return { runDir: dir2, manifest, tenders: res.tenders, todo, profileProblems };
+}
+function keepProfile(runDir, profilePath) {
+  writeArtifact(join32(runDir, "profile.json"), readFileSync22(profilePath, "utf8"));
 }
 function termsFor(manifest, profile) {
   return (lang) => {
@@ -28103,12 +28375,14 @@ function bidPacket(runDir, id, profilePath) {
   const manifest = requireTenderManifest(runDir);
   const t = readTenders(runDir).find((x) => x.id === id || x.aliases.includes(id));
   if (!t) throw new TenderUsageError(`no notice "${id}" in ${runDir}`);
+  let profile = profileFromRun(runDir);
   if (profilePath) {
     const loaded = loadProfile(profilePath);
     if (!loaded.profile) throw new TenderUsageError(`--profile: ${loaded.problems.map((p) => p.message).join("; ")}`);
-    copyFileSync(profilePath, join32(runDir, "profile.json"));
+    keepProfile(runDir, profilePath);
+    profile = loaded.profile;
   }
-  return { markdown: buildBidPacket(runDir, t, manifest, profileFromRun(runDir)), dir: join32(runDir, bidDirFor(t)), tender: t };
+  return { markdown: buildBidPacket(runDir, t, manifest, profile), dir: join32(runDir, bidDirFor(t)), tender: t };
 }
 function checkTenderRun(runDir) {
   return runTenderCheck({ runDir, tenders: readTenders(runDir), manifest: requireTenderManifest(runDir) });
@@ -28116,7 +28390,7 @@ function checkTenderRun(runDir) {
 function renderTenderRun(runDir, opts = {}) {
   const manifest = requireTenderManifest(runDir);
   const tenders = readTenders(runDir);
-  manifest.tenderCounts.bids = existsSync24(join32(runDir, "bids")) ? readdirSync12(join32(runDir, "bids")).length : 0;
+  manifest.tenderCounts.bids = existsSync24(join32(runDir, "bids")) ? readdirSync11(join32(runDir, "bids")).length : 0;
   const files = [
     ["TENDERS.csv", tendersCsv(tenders, { raw: opts.csvRaw })],
     ["tenders-ranked.json", JSON.stringify(rankTenders(tenders), null, 2) + "\n"],
@@ -28187,23 +28461,19 @@ async function confirmSuppliers(analysis, max = 15) {
   return out2;
 }
 async function runAwards(input) {
-  let runDir = input.run;
-  if (!runDir) {
-    const started = await startTenders({ ...input, status: "awarded", since: input.since ?? "2y" });
-    runDir = started.runDir;
-  }
-  const manifest = requireTenderManifest(runDir);
-  let tenders = readTenders(runDir);
+  const { runDir, manifest, ...found } = input.run ? { runDir: input.run, manifest: requireTenderManifest(input.run), tenders: readTenders(input.run) } : await startTenders({ ...input, status: "awarded", since: input.since ?? "2y" });
+  let tenders = found.tenders;
   if (input.buyer) {
     const b = input.buyer.toLowerCase();
     tenders = tenders.filter((t) => t.buyer.name.toLowerCase().includes(b));
   }
   const analysis = analyseAwards(tenders, { horizonMonths: input.horizonMonths });
-  const identities = input.confirm === false ? [] : await confirmSuppliers(analysis);
+  if (input.fixture && input.confirm !== false) input.onProgress?.("  winners not confirmed against their register: a replayed search stays offline.");
+  const identities = input.confirm === false || input.fixture ? [] : await confirmSuppliers(analysis);
   writeJson2(runDir, "awards.json", { ...analysis, identities });
   let md = awardsMarkdown(analysis, {
     truncated: manifest.truncated,
-    gaps: (manifest.gaps ?? []).map((g) => `${g.country.toUpperCase()} ${g.coverage === "none" ? "has no API source" : "is above-threshold only"}`),
+    gaps: (manifest.gaps ?? []).map((g) => `${g.country.toUpperCase()}: ${gapMeaning(g)}`),
     title: manifest.slug
   });
   if (identities.length) {
@@ -28215,7 +28485,7 @@ async function runAwards(input) {
   }
   const path = join32(runDir, "AWARDS.md");
   writeArtifact(path, md);
-  return { runDir, analysis, identities, path };
+  return { runDir, manifest, analysis, identities, path };
 }
 
 // src/tenders/mcp.ts
@@ -28353,6 +28623,8 @@ async function callTenderTool(name, args) {
             {
               run: r.runDir,
               report: r.path,
+              truncated: r.manifest.truncated,
+              gaps: r.manifest.gaps,
               suppliers: r.analysis.suppliers.slice(0, 25),
               buyers: r.analysis.buyers.slice(0, 25),
               upcoming: r.analysis.upcoming.slice(0, 40),
@@ -28831,7 +29103,8 @@ ${JSON.stringify({ ok: report2.ok, errors: report2.errors, warnings: report2.war
                 privacy: outcome.files.some((f) => f.path === "PRIVACY.md"),
                 // What minScore / minFit removed from every file above.
                 selection: outcome.selection,
-                optOut: outcome.optOut
+                optOut: outcome.optOut,
+                withheldDossiers: outcome.withheldDossiers
               },
               null,
               2
@@ -29458,14 +29731,18 @@ async function cmdTenders(values, bools, io, defaultOut) {
     `  kept         ${m.tenderCounts.kept}  (${m.tenderCounts.mergedDuplicates} duplicate(s) merged by procedure id, ${m.tenderCounts.pairs} look-alike pair(s) left to judge)`
   );
   io.say(`  open calls   ${m.tenderCounts.open}`);
-  if (m.truncated) io.say("  \u26A0 TRUNCATED \u2014 at least one source stopped short; the report leads with it.");
-  for (const g of m.gaps)
-    io.say(
-      `  gap: ${g.country.toUpperCase()} \u2014 ${g.coverage === "none" ? "no API source; the web lane is the only way in" : "above-threshold only; the national market below is not here"}`
-    );
+  if (m.truncated) {
+    io.say("  \u26A0 TRUNCATED \u2014 at least one source stopped short or was not asked; the report leads with it.");
+    for (const l of m.lanes.filter((l2) => l2.truncated)) io.say(`      ${l.connectorId}: ${l.reason ?? "stopped short"}`);
+  }
+  for (const g of m.gaps) io.say(`  gap: ${g.country.toUpperCase()} \u2014 ${gapMeaning(g)}`);
   for (const p of r.profileProblems) io.say(`  profile: ${p}`);
   io.say("");
   if (m.gaps.length) io.say(`next: ultraprospect tenders --run ${r.runDir} --queries      # the web lane for the gaps`);
+  if (!m.tenderCounts.kept && (m.truncated || !m.lanes.length)) {
+    io.say("tenders: no notice, and not every source answered: this is not an empty market.");
+    return EXIT_FAILURE;
+  }
   io.say(`next: ultraprospect orchestrate --run ${r.runDir} --phase qualify`);
   return EXIT_OK;
 }
@@ -29525,10 +29802,13 @@ async function cmdAwards(values, bools, io, defaultOut) {
       onProgress: io.say
     })
   );
+  const { truncated, gaps } = r.manifest;
   if (bools.has("json"))
     io.out(
       jsonLine({
         run: r.runDir,
+        truncated,
+        gaps,
         suppliers: r.analysis.suppliers.slice(0, 50),
         buyers: r.analysis.buyers.slice(0, 50),
         upcoming: r.analysis.upcoming,
@@ -29538,10 +29818,15 @@ async function cmdAwards(values, bools, io, defaultOut) {
     );
   else io.out(r.path);
   io.say("");
+  if (truncated) io.say("  \u26A0 TRUNCATED \u2014 at least one source stopped short or was not asked; AWARDS.md leads with it.");
   io.say(`  ${r.analysis.rows.length} award row(s) \xB7 ${r.analysis.suppliers.length} supplier(s) \xB7 ${r.analysis.buyers.length} buyer(s)`);
   io.say(`  ${r.analysis.upcoming.length} contract(s) likely back on the market within the horizon (estimated from the notice's duration)`);
   io.say(`  ${r.analysis.withoutDuration} row(s) publish no duration \u2014 no window drawn, none guessed`);
   if (r.identities.length) io.say(`  ${r.identities.filter((i) => i.connectorId).length}/${r.identities.length} top winner(s) confirmed against a register`);
+  if (!r.analysis.rows.length && truncated) {
+    io.say("awards: no award, and not every source answered: this is not an empty market.");
+    return EXIT_FAILURE;
+  }
   return EXIT_OK;
 }
 function tenderCheckCmd(runDir, bools, io) {
@@ -29902,11 +30187,14 @@ OUTPUT
   --out <dir>            Run root. Default ./${DEFAULT_OUT}
   --run <dir>            An existing run directory, or a root whose newest run is taken.
   --json                 Machine-readable payload on stdout.
-  --stdout               Produce nothing on disk; stream artifacts instead.
+  --stdout               Write nothing to disk; stdout carries the command's own output.
+                         ingest refuses it: the register cache is all it produces.
   --no-people            Strip named individuals from the run (register directors included).
                          Given to scan it is recorded in the manifest and binds the run:
                          enrich keeps no person read off a page, confirm attaches a record
                          without its officers, and render strips without being asked again.
+                         render leaves dossiers and page quotes out of the page: their text
+                         can name anybody.
   --help                 This text.
   --version              Print the version.
 
@@ -30022,6 +30310,7 @@ async function cmdIngest(values, bools) {
     for (const c of withSnapshots) say(`  available: ${c.countries.join("/")} \u2014 ${c.id}`);
     return EXIT_USAGE;
   }
+  refuseUnderNoWrite(bools.has("forget") ? "ingest --forget" : "ingest");
   if (bools.has("forget")) {
     for (const c of applicable) say(`ingest: ${forgetSnapshot(c.id) ? "forgot" : "nothing cached for"} ${c.id}`);
     return EXIT_OK;
@@ -30548,6 +30837,8 @@ async function cmdRender(values, bools) {
   if (!values.run) throw new UsageError("render needs --run <dir>");
   const runDir = resolveRun(values.run);
   if (isTenderRun2(runDir)) {
+    const ignored = ["min-score", "min-fit", "include-opted-out", "no-people"].filter((flag) => flag in values || bools.has(flag));
+    if (ignored.length) throw new UsageError(`render does not take ${ignored.map((f) => `--${f}`).join(", ")} on a tenders run. Nothing was written.`);
     return tenderRenderCmd(runDir, bools, IO);
   }
   const places = readPlaces(runDir);
@@ -30563,7 +30854,15 @@ async function cmdRender(values, bools) {
   });
   for (const file of outcome.files) writeArtifact(join35(runDir, file.path), file.content);
   if (bools.has("json"))
-    out(jsonLine({ run: runDir, files: outcome.files.map((f) => join35(runDir, f.path)), selection: outcome.selection, optOut: outcome.optOut }));
+    out(
+      jsonLine({
+        run: runDir,
+        files: outcome.files.map((f) => join35(runDir, f.path)),
+        selection: outcome.selection,
+        optOut: outcome.optOut,
+        withheldDossiers: outcome.withheldDossiers
+      })
+    );
   else for (const file of outcome.files) out(join35(runDir, file.path));
   say("");
   if (manifest.truncated) {
@@ -30575,6 +30874,7 @@ async function cmdRender(values, bools) {
     const sel = outcome.selection;
     say(`  ${sel.filter}: every deliverable holds ${sel.kept} of the run's ${sel.total} rows; ${sel.removed} were removed, and the report says so.`);
   }
+  if (outcome.withheldDossiers) say(`  --no-people: ${outcome.withheldDossiers} dossier(s) left out of index.html, because their text can name people.`);
   const privacy = outcome.files.some((f) => f.path === "PRIVACY.md");
   if (privacy) say("  PRIVACY.md was written: this run holds named individuals. Read it before sharing the CSV.");
   say(`next: open ${join35(runDir, "index.html")}`);
@@ -30697,7 +30997,14 @@ async function main(argv) {
     return EXIT_OK;
   }
   const { command: command2, values, bools } = parsed;
+  const refused = unsupportedFlags(command2, values, bools);
+  if (refused.length) {
+    throw new UsageError(
+      `${command2} does not take ${refused.map((flag) => `--${flag}`).join(", ")}. Nothing was done. Its flags: ultraprospect ${command2} --help`
+    );
+  }
   if (bools.has("stdout") || process.env.ULTRAPROSPECT_NO_WRITE === "1") setNoWrite(true);
+  if (command2 === "orchestrate" && bools.has("list")) setNoWrite(true);
   const text3 = positionalText(parsed);
   switch (command2) {
     case "ingest":

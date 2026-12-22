@@ -18,11 +18,12 @@
 // turns every Overpass outage into a failed build, and after the third false
 // alarm nobody reads the gate any more.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fold, judge, observeFetch } from "./canary.mjs";
+import { inventedDeadlines } from "./deadlines.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const engine = join(root, "scripts", "ultraprospect.mjs");
@@ -165,7 +166,10 @@ async function offlineTenders(out) {
   check("tenders: TED's attribution travels with the run", manifest.licences.some((l) => l.includes("TED")));
   check("tenders: notice ids are unique", new Set(tenders.map((t) => t.id)).size === tenders.length);
   check("tenders: every notice declares its coverage", tenders.every((t) => typeof t.coverage === "string"));
-  check("tenders: no deadline is invented — every one is a published string or absent", tenders.every((t) => t.deadline === undefined || typeof t.deadline === "string"));
+  const published = readdirSync(join(fixture, "raw")).flatMap((f) => JSON.parse(readFileSync(join(fixture, "raw", f), "utf8")).tenders);
+  const invented = inventedDeadlines(tenders, published);
+  check("tenders: no deadline is invented — every one is what a source record publishes, or absent", invented.length === 0, invented.join(", "));
+  check("tenders: the published deadlines reached the run", tenders.some((t) => t.deadline));
   check("tenders: the worklist holds only calls", todo.items.every((i) => i.kind === "call"));
   const gate = JSON.parse(run(["check", "--run", runDir, "--json"]));
   check("tenders: check passes a run with no bids yet", gate.ok === true, `${gate.errors?.length} error(s)`);

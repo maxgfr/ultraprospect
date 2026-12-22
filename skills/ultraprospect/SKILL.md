@@ -73,4 +73,4 @@ You are done when the user has the files, `check` passes, and your answer says w
 - Exit 1: a gate failed or nothing was produced. Exit 2: wrong usage, or a deliberate refusal that says what to do. Do not work around it.
 - Do not scan again to check a number: the sources move. A thin run: `doctor --country <cc>`.
 - With many places, `orchestrate --run <RUN>` writes worklists and contracts for subagents (`resolve`, `match`, `dossier`). Fetching stays in one process, which paces it per host. Subagents return text; you apply it.
-- `--stdout` writes nothing to disk. `mcp` serves the same commands to another client.
+- A flag the command does not take exits 2 before anything runs. `--stdout` writes nothing to disk; `ingest` refuses it. `mcp` serves the same commands to another client.

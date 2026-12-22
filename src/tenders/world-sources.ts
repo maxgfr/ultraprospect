@@ -217,7 +217,7 @@ export const usSam: TenderConnector = {
       const p = new URLSearchParams({ api_key: key, postedFrom: mdy(from), postedTo: mdy(to), limit: "100", offset: String(offset) });
       if (q.keywords.length) p.set("title", q.keywords[0]!);
       const res = await getJson(`${SAM}?${p}`);
-      if (!res.ok) return { tenders: out, total, truncated: true, reason: `SAM.gov refused: ${res.error ?? `HTTP ${res.status}`}` };
+      if (!res.ok) return { tenders: out, total, truncated: true, reason: `SAM.gov refused: ${(res.error ?? `HTTP ${res.status}`).replaceAll(key, "…")}` };
       total = Number(res.data?.totalRecords) || total;
       const rows: any[] = res.data?.opportunitiesData ?? [];
       for (const o of rows) {

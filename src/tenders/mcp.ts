@@ -157,6 +157,8 @@ export async function callTenderTool(name: string, args: Record<string, unknown>
             {
               run: r.runDir,
               report: r.path,
+              truncated: r.manifest.truncated,
+              gaps: r.manifest.gaps,
               suppliers: r.analysis.suppliers.slice(0, 25),
               buyers: r.analysis.buyers.slice(0, 25),
               upcoming: r.analysis.upcoming.slice(0, 40),

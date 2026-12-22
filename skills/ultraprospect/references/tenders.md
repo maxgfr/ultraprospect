@@ -4,10 +4,10 @@
 
 ## Rules, on top of those in SKILL.md
 
-1. **Deadline.** Copy it exactly as published. No deadline in the record means "status unknown" until a page you cite gives one. It is never an estimate.
+1. **Deadline.** Copy it exactly as published, hour and UTC offset included. No deadline in the record means "status unknown" until a page you cite gives one. It is never an estimate.
 2. **Nothing about the bidder outside the profile.** No reference, certificate, turnover or headcount from memory or from habit. What the profile cannot meet is a **gap** in `COMPLIANCE.md`: a false declaration can exclude the bidder.
 3. **Documents not read are not read.** Behind a registration wall, `tender` stops: registering is the user's act. The draft says in its first paragraph that it rests on the notice alone.
-4. **Coverage.** The European source (TED) only has contracts above the EU thresholds. `manifest.gaps` names the countries seen only above them, or not at all. Say so in the answer.
+4. **Coverage.** The European source (TED) only has contracts above the EU thresholds. `manifest.gaps` names the countries seen only above them, not at all, or whose source was not asked for want of a key (`truncated` is then true, and a search that found nothing exits 1). Say so in the answer.
 5. **Renewal dates** from `awards` are estimates. Keep the label "estimated from the notice's duration" on the same line.
 6. **A draft is a draft.** The user signs and submits.
 
@@ -55,8 +55,8 @@ Citations: `[P#]` a page of this notice, `[R#]` and `[C#]` the profile's lists, 
 | `citation-unresolved`, `citation-foreign`, `page-missing` | a page that does not exist, belongs to another notice, or was deleted |
 | `reference-unknown` | an `[R#]`, `[C#]` or `[profile.x]` the profile does not hold |
 | `claim-uncited`, `bid-claim-unsourced` | a fact with no source, or a claim about the bidder without a profile id |
-| `deadline-mismatch`, `deadline-passed` | a date that differs from the notice; a `go` on a closed call |
+| `deadline-mismatch`, `deadline-passed` | a date or an hour that differs from the notice; a `go` on a closed call |
 | `award-forecast-unlabelled` | a renewal date without "estimated" |
 | `bid-orphan` | a draft for a notice that is not in the run |
 
-The warnings `coverage-gap`, `documents-not-read`, `compliance-missing` and `run-truncated` go into your answer.
+The warnings `coverage-gap`, `deadline-unread` (a date in words, not compared), `documents-not-read`, `compliance-missing` and `run-truncated` go into your answer.

@@ -67,4 +67,4 @@ It reads the registration number on the site's legal notice, then asks the regis
 | Schools, banks, charging points | `--category` instead of `--osm-groups amenity` |
 | Two companies in one place | A wrong merge. Look at `matchConfidence` and the raw lanes |
 
-`scan --record <dir>` saves a sweep and `scan --fixture <dir>` replays it offline.
+`scan --record <dir>` saves a sweep and `scan --fixture <dir>` replays it offline, with the coverage it had when it was recorded.

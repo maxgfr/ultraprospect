@@ -355,7 +355,7 @@ ultraprospect scan --where "Tartu" --country ee            # Estonia, enumerated
 ultraprospect scan --lat 52.5389 --long 13.4244 --radius 350m --country de
 ultraprospect scan --where "Nantes" --no-people          # organisation data only
 ultraprospect scan --where "Nantes" --include-opted-out  # show, marked, who objects to prospecting
-ultraprospect scan --record ./fixtures/x                 # record a replayable sweep
+ultraprospect scan --where "Nantes" --record ./fixtures/x  # record a replayable sweep
 ultraprospect scan --fixture ./fixtures/x                # replay it, fully offline
 ```
 
@@ -411,7 +411,7 @@ It refuses the same things the territory half refuses, in procurement's terms:
 
 - **It never invents a deadline.** The German export publishes none, measured;
   those notices are "status unknown" until their TED copy or their own page says
-  otherwise. A draft whose deadline differs from the notice's fails the gate.
+  otherwise. A draft whose deadline, day or hour, differs from the notice's fails the gate.
 - **It never presents TED as a country's market.** Above the EU thresholds every
   member state publishes to TED; below them — where most contracts a small firm
   can win live — only the national portal does. A run names every country it saw

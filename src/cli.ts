@@ -35,7 +35,7 @@ import {
   writeArtifact,
 } from "./engine.js";
 import { brandEngine } from "./engine.js";
-import { helpFor } from "./command-help.js";
+import { helpFor, unsupportedFlags } from "./command-help.js";
 import { runDoctor } from "./doctor.js";
 import { resolveWhere } from "./geocode.js";
 import { runScan, writeScan } from "./scan.js";
@@ -48,6 +48,7 @@ import {
   hasSnapshot,
   ingestSnapshot,
   listSnapshots,
+  refuseUnderNoWrite,
   snapshotFreshness,
   staleSnapshots,
   unreadableSnapshots,
@@ -409,11 +410,14 @@ OUTPUT
   --out <dir>            Run root. Default ./${DEFAULT_OUT}
   --run <dir>            An existing run directory, or a root whose newest run is taken.
   --json                 Machine-readable payload on stdout.
-  --stdout               Produce nothing on disk; stream artifacts instead.
+  --stdout               Write nothing to disk; stdout carries the command's own output.
+                         ingest refuses it: the register cache is all it produces.
   --no-people            Strip named individuals from the run (register directors included).
                          Given to scan it is recorded in the manifest and binds the run:
                          enrich keeps no person read off a page, confirm attaches a record
                          without its officers, and render strips without being asked again.
+                         render leaves dossiers and page quotes out of the page: their text
+                         can name anybody.
   --help                 This text.
   --version              Print the version.
 
@@ -589,6 +593,8 @@ async function cmdIngest(values: Record<string, string>, bools: ReadonlySet<stri
     return EXIT_USAGE;
   }
 
+  // Said before the download is announced, and before a mirror is asked anything.
+  refuseUnderNoWrite(bools.has("forget") ? "ingest --forget" : "ingest");
   if (bools.has("forget")) {
     for (const c of applicable) say(`ingest: ${forgetSnapshot(c.id) ? "forgot" : "nothing cached for"} ${c.id}`);
     return EXIT_OK;
@@ -1253,6 +1259,8 @@ async function cmdRender(values: Record<string, string>, bools: ReadonlySet<stri
   if (!values.run) throw new UsageError("render needs --run <dir>");
   const runDir = resolveRun(values.run);
   if (isTenderRun(runDir)) {
+    const ignored = ["min-score", "min-fit", "include-opted-out", "no-people"].filter((flag) => flag in values || bools.has(flag));
+    if (ignored.length) throw new UsageError(`render does not take ${ignored.map((f) => `--${f}`).join(", ")} on a tenders run. Nothing was written.`);
     return tenderRenderCmd(runDir, bools, IO);
   }
   const places = readPlaces(runDir);
@@ -1271,7 +1279,15 @@ async function cmdRender(values: Record<string, string>, bools: ReadonlySet<stri
   for (const file of outcome.files) writeArtifact(join(runDir, file.path), file.content);
 
   if (bools.has("json"))
-    out(jsonLine({ run: runDir, files: outcome.files.map((f) => join(runDir, f.path)), selection: outcome.selection, optOut: outcome.optOut }));
+    out(
+      jsonLine({
+        run: runDir,
+        files: outcome.files.map((f) => join(runDir, f.path)),
+        selection: outcome.selection,
+        optOut: outcome.optOut,
+        withheldDossiers: outcome.withheldDossiers,
+      }),
+    );
   else for (const file of outcome.files) out(join(runDir, file.path));
 
   say("");
@@ -1284,6 +1300,7 @@ async function cmdRender(values: Record<string, string>, bools: ReadonlySet<stri
     const sel = outcome.selection;
     say(`  ${sel.filter}: every deliverable holds ${sel.kept} of the run's ${sel.total} rows; ${sel.removed} were removed, and the report says so.`);
   }
+  if (outcome.withheldDossiers) say(`  --no-people: ${outcome.withheldDossiers} dossier(s) left out of index.html, because their text can name people.`);
   const privacy = outcome.files.some((f) => f.path === "PRIVACY.md");
   if (privacy) say("  PRIVACY.md was written: this run holds named individuals. Read it before sharing the CSV.");
   say(`next: open ${join(runDir, "index.html")}`);
@@ -1420,7 +1437,15 @@ export async function main(argv: readonly string[]): Promise<number> {
   }
 
   const { command, values, bools } = parsed;
+  const refused = unsupportedFlags(command, values, bools);
+  if (refused.length) {
+    throw new UsageError(
+      `${command} does not take ${refused.map((flag) => `--${flag}`).join(", ")}. Nothing was done. Its flags: ultraprospect ${command} --help`,
+    );
+  }
   if (bools.has("stdout") || process.env.ULTRAPROSPECT_NO_WRITE === "1") setNoWrite(true);
+  // `orchestrate --list` reports the phases and emits nothing.
+  if (command === "orchestrate" && bools.has("list")) setNoWrite(true);
   const text = positionalText(parsed);
 
   switch (command) {

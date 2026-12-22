@@ -35,6 +35,19 @@ export function servesCountry(c: TenderConnector, country: string): boolean {
   return c.countries.includes("*") || c.countries.includes(country);
 }
 
+const nationalSources = (country: string, pool: readonly TenderConnector[]): TenderConnector[] =>
+  pool.filter((c) => !c.countries.includes("*") && servesCountry(c, country));
+
+/** The countries `pool` does not cover in full: nobody serves them, or only above the EU thresholds. */
+export function coverageGaps(countries: readonly string[], pool: readonly TenderConnector[]): { country: string; coverage: TenderCoverage | "none" }[] {
+  return countries.flatMap((country): { country: string; coverage: TenderCoverage | "none" }[] => {
+    const coverages = new Set(nationalSources(country, pool).map((c) => c.coverage));
+    if (coverages.size === 0) return [{ country, coverage: "none" }];
+    if (coverages.has("all") || (coverages.has("above-threshold") && coverages.has("below-threshold"))) return [];
+    return [{ country, coverage: "above-threshold" }];
+  });
+}
+
 /**
  * The connectors for a set of countries, and — the part that matters — what
  * the run will NOT see because of it.
@@ -50,15 +63,8 @@ export function tenderConnectorsFor(
 ): { connectors: TenderConnector[]; gaps: { country: string; coverage: TenderCoverage | "none" }[] } {
   const pool = TENDER_CONNECTORS.filter((c) => !opts.only?.length || opts.only.includes(c.id));
   const connectors = new Set<TenderConnector>();
-  const gaps: { country: string; coverage: TenderCoverage | "none" }[] = [];
-  for (const country of countries) {
-    const serving = pool.filter((c) => !c.countries.includes("*") && servesCountry(c, country));
-    for (const c of serving) connectors.add(c);
-    const coverages = new Set(serving.map((c) => c.coverage));
-    if (serving.length === 0) gaps.push({ country, coverage: "none" });
-    else if (!coverages.has("all") && !(coverages.has("above-threshold") && coverages.has("below-threshold")))
-      gaps.push({ country, coverage: "above-threshold" });
-  }
+  const gaps = coverageGaps(countries, pool);
+  for (const country of countries) for (const c of nationalSources(country, pool)) connectors.add(c);
   if (countries.length === 0) for (const c of pool) if (!c.countries.includes("*")) connectors.add(c);
   if (opts.includeWorldwide || countries.length === 0 || gaps.some((g) => g.coverage === "none")) {
     for (const c of pool) if (c.countries.includes("*")) connectors.add(c);

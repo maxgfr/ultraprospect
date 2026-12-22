@@ -259,7 +259,7 @@ export function awardsMarkdown(a: AwardAnalysis, opts: { truncated: boolean; gap
   const lines: string[] = [`# Awards — ${md(opts.title)}`, ""];
   if (opts.truncated)
     lines.push(
-      "> ⚠ **This analysis is TRUNCATED**: at least one source stopped before the end of its answer. Rankings below are over what was read, not over the market.",
+      "> ⚠ **This analysis is TRUNCATED**: at least one source stopped before the end of its answer, or was not asked. Rankings below are over what was read, not over the market.",
       "",
     );
   if (opts.gaps.length) lines.push(`> Coverage: ${md(opts.gaps.join("; "))}.`, "");
