@@ -341,7 +341,9 @@ BULK OPEN DATA (ingest)
   --list                 What is already in the cache: rows, vintage, size on disk.
   --check                Ask each register whether it has published something newer.
                          Exits 1 when a cache is behind, so a cron can act on it.
-  --forget               Delete a country's ingested snapshot.
+  --forget               Delete a country's ingested snapshot. Nothing else ever deletes it.
+                         The index is far larger than the download: about 4.2 GB for gb,
+                         3.4 GB for de. Without room for it, ingest refuses to start.
   --from-file <path>     Index a file already on disk instead of downloading one.
   --limit <n>            Stop after this many rows. For a first look at a new source.
 
@@ -541,7 +543,9 @@ async function cmdIngest(values: Record<string, string>, bools: ReadonlySet<stri
       );
     }
     say("");
-    say(`  cache: ${cacheDir()}`);
+    say(
+      `  cache: ${cacheDir()}, ${(cached.reduce((n, m) => n + m.bytesOnDisk, 0) / 1e9).toFixed(1)} GB of registers. Kept until \`ingest --country <cc> --forget\`.`,
+    );
     return EXIT_OK;
   }
 

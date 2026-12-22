@@ -39,7 +39,7 @@ afterEach(() => {
   forgetSnapshot(CONNECTOR);
 });
 
-const source = (urls: string[]): SnapshotSource => ({ ...offeneRegisterSnapshot, urls: () => urls });
+const source = (urls: string[]): SnapshotSource => ({ ...offeneRegisterSnapshot, approxBytes: 1e6, approxDiskBytes: 1e6, urls: () => urls });
 const downloadPath = () => join(cache, "snapshots", CONNECTOR, "download.jsonl-bz2");
 
 describe("ingest — a candidate URL that fails", () => {
@@ -73,6 +73,52 @@ describe("ingest — a candidate URL that fails", () => {
     );
     expect(existsSync(downloadPath())).toBe(false);
     expect(snapshotMeta(CONNECTOR)).toBeUndefined();
+  });
+});
+
+describe("ingest — the disk it takes", () => {
+  const file = join(import.meta.dirname, "fixtures", "snapshot", "offeneregister-sample.jsonl.bz2");
+  const real = { ...offeneRegisterSnapshot, urls: () => ["https://x.invalid/good"] };
+
+  it("refuses before downloading when the index would not fit, and says how to make room", async () => {
+    let asked = 0;
+    global.fetch = (async () => {
+      asked++;
+      return new Response(FIXTURE, { status: 200 });
+    }) as typeof fetch;
+    await expect(ingestSnapshot(CONNECTOR, real, { freeBytes: 2e9 })).rejects.toThrow(/needs about 3\.7 GB .* 2\.0 GB is free.*--forget/);
+    expect(asked).toBe(0);
+    // Room for the download alone is enough for a sample.
+    await expect(ingestSnapshot(CONNECTOR, real, { freeBytes: 2e9, limit: 2 })).resolves.toMatchObject({ rows: 2 });
+  });
+
+  it("announces a small index as what it is, not as 0 GB", async () => {
+    global.fetch = (async () => new Response(FIXTURE, { status: 200 })) as typeof fetch;
+    const notes: string[] = [];
+    await ingestSnapshot(CONNECTOR, { ...source(["https://x.invalid/good"]), approxDiskBytes: 650e6 }, { onNote: (n) => notes.push(n), freeBytes: 1e9 });
+    expect(notes[0]).toContain("0.7 GB");
+  });
+
+  it("counts the index it replaces as room", async () => {
+    await ingestSnapshot(CONNECTOR, source([]), { fromFile: file });
+    const held = snapshotMeta(CONNECTOR)!.bytesOnDisk;
+    const next = { ...source([]), approxDiskBytes: held + 10 };
+    await expect(ingestSnapshot(CONNECTOR, next, { fromFile: file, freeBytes: 10 })).resolves.toBeDefined();
+  });
+
+  it("leaves no half-written index behind when indexing fails, and says where a whole one stays", async () => {
+    let seen = 0;
+    const parse: SnapshotSource["parse"] = (row) => {
+      if (++seen > 2) throw new Error("the export changed");
+      return offeneRegisterSnapshot.parse(row);
+    };
+    await expect(ingestSnapshot(CONNECTOR, { ...source([]), parse }, { fromFile: file })).rejects.toThrow(/the export changed/);
+    for (const sub of ["loc", "id"]) expect(existsSync(join(cache, "snapshots", CONNECTOR, sub)), sub).toBe(false);
+    expect(existsSync(file)).toBe(true);
+
+    const notes: string[] = [];
+    await ingestSnapshot(CONNECTOR, source([]), { fromFile: file, onNote: (n) => notes.push(n) });
+    expect(notes.at(-1)).toMatch(/MB on disk at .* --forget/);
   });
 });
 

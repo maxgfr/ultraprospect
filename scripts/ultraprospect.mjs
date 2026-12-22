@@ -15504,7 +15504,20 @@ var frSirene = {
 
 // src/snapshot.ts
 import { createReadStream as createReadStream2, createWriteStream, linkSync as linkSync2 } from "fs";
-import { closeSync as closeSync3, existsSync as existsSync4, mkdirSync as mkdirSync3, openSync as openSync3, readFileSync as readFileSync6, readdirSync as readdirSync4, renameSync as renameSync2, rmSync as rmSync3, statSync as statSync2, writeFileSync as writeFileSync7, writeSync as writeSync2 } from "fs";
+import {
+  closeSync as closeSync3,
+  existsSync as existsSync4,
+  mkdirSync as mkdirSync3,
+  openSync as openSync3,
+  readFileSync as readFileSync6,
+  readdirSync as readdirSync4,
+  renameSync as renameSync2,
+  rmSync as rmSync3,
+  statSync as statSync2,
+  statfsSync,
+  writeFileSync as writeFileSync7,
+  writeSync as writeSync2
+} from "fs";
 import { createInterface as createInterface2 } from "readline";
 import { Readable } from "stream";
 import { StringDecoder } from "string_decoder";
@@ -16050,6 +16063,25 @@ async function* rowsOf(source2, path) {
     yield obj;
   }
 }
+var GB = (bytes) => `${(bytes / 1e9).toFixed(1)} GB`;
+function freeBytesAt(path) {
+  try {
+    const fs = statfsSync(path);
+    return fs.bavail * fs.bsize;
+  } catch {
+    return void 0;
+  }
+}
+function requireRoom(connectorId, source2, target, opts) {
+  const free = opts.freeBytes ?? freeBytesAt(target);
+  if (free === void 0) return;
+  const index = opts.limit ? 0 : source2.approxDiskBytes ?? source2.approxBytes * 4;
+  const needed = (opts.fromFile ? 0 : source2.approxBytes) + Math.max(0, index - (snapshotMeta(connectorId)?.bytesOnDisk ?? 0));
+  if (free >= needed) return;
+  throw new Error(
+    `ingest: ${connectorId} needs about ${GB(needed)} under ${cacheDir()} and ${GB(free)} is free. Nothing was downloaded. Free some space (\`ingest --list\` shows what is cached, \`ingest --country <cc> --forget\` deletes one), or point ULTRAPROSPECT_CACHE_DIR at another disk.`
+  );
+}
 async function downloadTo(url, path) {
   const res = await fetch(url, { headers: { "user-agent": politeUa() } });
   if (!res.ok || !res.body) {
@@ -16137,6 +16169,10 @@ async function ingestSnapshot(connectorId, source2, opts = {}) {
   const release = takeIngestLock(connectorId, target);
   try {
     return await ingestLocked(connectorId, source2, opts);
+  } catch (e) {
+    if (!hasSnapshot(connectorId))
+      for (const sub of ["loc", "id", `download.${source2.format.replace(/\./g, "-")}`]) rmSync3(join5(target, sub), { recursive: true, force: true });
+    throw e;
   } finally {
     release();
   }
@@ -16146,6 +16182,7 @@ async function ingestLocked(connectorId, source2, opts) {
   });
   const target = dir(connectorId);
   const download = join5(target, `download.${source2.format.replace(/\./g, "-")}`);
+  requireRoom(connectorId, source2, target, opts);
   let used;
   let source_file;
   if (opts.fromFile) {
@@ -16154,7 +16191,7 @@ async function ingestLocked(connectorId, source2, opts) {
     source_file = opts.fromFile;
   } else {
     note(
-      `ingest: ${connectorId} \u2014 about to download roughly ${Math.round(source2.approxBytes / 1e6)} MB and index it into about ${Math.round((source2.approxDiskBytes ?? source2.approxBytes * 4) / 1e9)} GB under ${cacheDir()}. This runs once; every query afterwards is local.`
+      `ingest: ${connectorId} \u2014 about to download roughly ${Math.round(source2.approxBytes / 1e6)} MB and index it into about ${GB(source2.approxDiskBytes ?? source2.approxBytes * 4)} under ${cacheDir()}. This runs once; every query afterwards is local.`
     );
     const failures = [];
     let got;
@@ -16282,7 +16319,9 @@ async function ingestLocked(connectorId, source2, opts) {
 `);
   renameSync2(`${metaPath}.tmp`, metaPath);
   if (limited) note(`ingest: ${connectorId} \u2014 stopped at --limit ${opts.limit}. This index is a sample, and every lane reading it will say so.`);
-  note(`ingest: ${connectorId} \u2014 ${rows} records indexed, ${(meta.bytesOnDisk / 1e6).toFixed(0)} MB on disk at ${target}`);
+  note(
+    `ingest: ${connectorId} \u2014 ${rows} records indexed, ${(meta.bytesOnDisk / 1e6).toFixed(0)} MB on disk at ${target}. It stays there until \`ingest --country <cc> --forget\`.`
+  );
   return meta;
 }
 async function scanLocality(connectorId, key, keep2, limit) {
@@ -16612,8 +16651,8 @@ var ariregisterSnapshot = {
   // report open on a staleness banner, for data a few hours old. A banner that
   // fires on everything is one nobody reads, and the German one has to be read.
   datesRecords: false,
-  // Measured on a full ingest: 376 025 records.
-  approxDiskBytes: 26e7,
+  // Measured on a full ingest of 382 950 records, 2026-12-22: 644 MB.
+  approxDiskBytes: 65e7,
   parse(row2) {
     const name = row2.nimi?.trim();
     const code = row2.ariregistri_kood?.trim();
@@ -29756,7 +29795,9 @@ BULK OPEN DATA (ingest)
   --list                 What is already in the cache: rows, vintage, size on disk.
   --check                Ask each register whether it has published something newer.
                          Exits 1 when a cache is behind, so a cron can act on it.
-  --forget               Delete a country's ingested snapshot.
+  --forget               Delete a country's ingested snapshot. Nothing else ever deletes it.
+                         The index is far larger than the download: about 4.2 GB for gb,
+                         3.4 GB for de. Without room for it, ingest refuses to start.
   --from-file <path>     Index a file already on disk instead of downloading one.
   --limit <n>            Stop after this many rows. For a first look at a new source.
 
@@ -29904,7 +29945,9 @@ async function cmdIngest(values, bools) {
       );
     }
     say("");
-    say(`  cache: ${cacheDir()}`);
+    say(
+      `  cache: ${cacheDir()}, ${(cached.reduce((n, m) => n + m.bytesOnDisk, 0) / 1e9).toFixed(1)} GB of registers. Kept until \`ingest --country <cc> --forget\`.`
+    );
     return EXIT_OK;
   }
   if (bools.has("check")) {

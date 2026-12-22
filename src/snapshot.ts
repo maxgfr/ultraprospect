@@ -45,7 +45,20 @@
 // and a record that repeats its own register number four times costs a gigabyte
 // to say the same thing.
 import { createReadStream, createWriteStream, linkSync } from "node:fs";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  statfsSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
@@ -419,6 +432,34 @@ export interface IngestOptions {
    * from touching the network at all.
    */
   fromFile?: string;
+  /** Bytes free where the cache lives. Measured when absent; tests set it. */
+  freeBytes?: number;
+}
+
+const GB = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;
+
+/** Undefined where it cannot be read: `statfsSync` came in Node 18.15, and some mounts refuse it. */
+function freeBytesAt(path: string): number | undefined {
+  try {
+    const fs = statfsSync(path);
+    return fs.bavail * fs.bsize;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Refuse an ingest the disk cannot hold, before it spends the download. */
+function requireRoom(connectorId: string, source: SnapshotSource, target: string, opts: IngestOptions): void {
+  const free = opts.freeBytes ?? freeBytesAt(target);
+  if (free === undefined) return;
+  // A new index replaces the one already there, which is deleted first. With
+  // --limit the index is a sample whose size nobody knows; it is not counted.
+  const index = opts.limit ? 0 : (source.approxDiskBytes ?? source.approxBytes * 4);
+  const needed = (opts.fromFile ? 0 : source.approxBytes) + Math.max(0, index - (snapshotMeta(connectorId)?.bytesOnDisk ?? 0));
+  if (free >= needed) return;
+  throw new Error(
+    `ingest: ${connectorId} needs about ${GB(needed)} under ${cacheDir()} and ${GB(free)} is free. Nothing was downloaded. Free some space (\`ingest --list\` shows what is cached, \`ingest --country <cc> --forget\` deletes one), or point ULTRAPROSPECT_CACHE_DIR at another disk.`,
+  );
 }
 
 /**
@@ -563,6 +604,12 @@ export async function ingestSnapshot(connectorId: string, source: SnapshotSource
   const release = takeIngestLock(connectorId, target);
   try {
     return await ingestLocked(connectorId, source, opts);
+  } catch (e) {
+    // An index with no meta.json is unusable and `ingest --list` does not see it,
+    // so up to several gigabytes would stay on disk with nothing to say so.
+    if (!hasSnapshot(connectorId))
+      for (const sub of ["loc", "id", `download.${source.format.replace(/\./g, "-")}`]) rmSync(join(target, sub), { recursive: true, force: true });
+    throw e;
   } finally {
     release();
   }
@@ -572,6 +619,8 @@ async function ingestLocked(connectorId: string, source: SnapshotSource, opts: I
   const note = opts.onNote ?? (() => {});
   const target = dir(connectorId);
   const download = join(target, `download.${source.format.replace(/\./g, "-")}`);
+
+  requireRoom(connectorId, source, target, opts);
 
   // ---- Fetch ----------------------------------------------------------------
   let used: { url: string; lastModified?: string };
@@ -585,7 +634,7 @@ async function ingestLocked(connectorId: string, source: SnapshotSource, opts: I
     // whole German register is several gigabytes, and finding that out afterwards
     // is not the same as being told.
     note(
-      `ingest: ${connectorId} — about to download roughly ${Math.round(source.approxBytes / 1e6)} MB and index it into about ${Math.round((source.approxDiskBytes ?? source.approxBytes * 4) / 1e9)} GB under ${cacheDir()}. This runs once; every query afterwards is local.`,
+      `ingest: ${connectorId} — about to download roughly ${Math.round(source.approxBytes / 1e6)} MB and index it into about ${GB(source.approxDiskBytes ?? source.approxBytes * 4)} under ${cacheDir()}. This runs once; every query afterwards is local.`,
     );
     const failures: string[] = [];
     let got: { url: string; lastModified?: string } | undefined;
@@ -766,7 +815,9 @@ async function ingestLocked(connectorId: string, source: SnapshotSource, opts: I
   writeFileSync(`${metaPath}.tmp`, `${JSON.stringify(meta, null, 2)}\n`);
   renameSync(`${metaPath}.tmp`, metaPath);
   if (limited) note(`ingest: ${connectorId} — stopped at --limit ${opts.limit}. This index is a sample, and every lane reading it will say so.`);
-  note(`ingest: ${connectorId} — ${rows} records indexed, ${(meta.bytesOnDisk / 1e6).toFixed(0)} MB on disk at ${target}`);
+  note(
+    `ingest: ${connectorId} — ${rows} records indexed, ${(meta.bytesOnDisk / 1e6).toFixed(0)} MB on disk at ${target}. It stays there until \`ingest --country <cc> --forget\`.`,
+  );
   return meta;
 }
 

@@ -38,7 +38,7 @@ You are done when the user has the files, `check` passes, and your answer says w
 
 1. **Place.** `where "<place>" --country <cc>`. Exit 2 lists several places with that name: ask the user, or pass `--pick <n>` when the context settles it.
 
-2. **Companies.** `scan --where "<place>" --country <cc> --out <dir>`. For one trade, name it in both vocabularies so both lanes are narrowed: `--category amenity=cafe,naf=56.30Z`. `--section`, `--activity` and `--min-employees` narrow the register only. In a dense French town, narrow, or the register lane becomes a sample. The UK, Germany and Estonia first need a one-time download, `ingest --country gb` (470 MB, 4 GB on disk), `de` (260 MB, 3.4 GB) or `ee` (18 MB, 640 MB): ask before the first two. See [territory.md](references/territory.md).
+2. **Companies.** `scan --where "<place>" --country <cc> --out <dir>`. For one trade, name it in both vocabularies so both lanes are narrowed: `--category amenity=cafe,naf=56.30Z`. `--section`, `--activity` and `--min-employees` narrow the register only. In a dense French town, narrow, or the register lane becomes a sample. The UK, Germany and Estonia first need a one-time download, `ingest --country gb` (470 MB, 4 GB on disk), `de` (260 MB, 3.4 GB) or `ee` (18 MB, 640 MB). Ask before the first two, and say when you finish that the index stays on disk until `ingest --country <cc> --forget`. See [territory.md](references/territory.md).
 
 3. **Doubtful pairs.** `MATCH.todo.json` holds the shopfront/register pairs the matcher would not decide. Judge on `matchedName`, address and distance, and answer `[{"osmId", "registryId", "connectorId", "merge", "why"}]` with `match --run <RUN> --apply <file>`. In doubt, `merge: false`: nothing later catches a wrong merge.
 

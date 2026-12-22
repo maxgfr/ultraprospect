@@ -97,8 +97,8 @@ export const ariregisterSnapshot: SnapshotSource = {
   // report open on a staleness banner, for data a few hours old. A banner that
   // fires on everything is one nobody reads, and the German one has to be read.
   datesRecords: false,
-  // Measured on a full ingest: 376 025 records.
-  approxDiskBytes: 260_000_000,
+  // Measured on a full ingest of 382 950 records, 2026-12-22: 644 MB.
+  approxDiskBytes: 650_000_000,
 
   parse(row: Record<string, string>) {
     const name = row.nimi?.trim();
