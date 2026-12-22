@@ -211,3 +211,39 @@ describe("employee bands", () => {
     expect(bandsAtLeast(0)).not.toContain("NN");
   });
 });
+
+describe("what a company asked the register not to do", () => {
+  const withheld = "[NON-DIFFUSIBLE]";
+  const establishment = {
+    siret: "11111111100011",
+    adresse: withheld,
+    statut_diffusion_etablissement: "P",
+    liste_enseignes: [withheld],
+    libelle_commune: "BARBIZON",
+  };
+
+  it("never lists a person's establishment that was withheld from publication", () => {
+    const person = { siren: "111111111", nature_juridique: "1000", nom_complet: "JEAN EXEMPLE", dirigeants: [], matching_etablissements: [establishment] };
+    expect(expandRecord(person)).toEqual([]);
+  });
+
+  it("keeps a company, without passing the placeholder off as its address", () => {
+    const company = { siren: "111111111", nature_juridique: "6540", nom_complet: "SCI EXEMPLE", sigle: withheld, matching_etablissements: [establishment] };
+    const [rec] = expandRecord(company);
+    expect(rec!.names).toEqual(["SCI EXEMPLE"]);
+    expect(JSON.stringify(rec)).not.toContain(withheld);
+  });
+
+  it("carries an objection to commercial prospecting, and only a recorded one", () => {
+    const entity = (opposition: boolean | null) => ({
+      siren: "111111111",
+      nature_juridique: "5710",
+      nom_complet: "EXEMPLE",
+      opposition_diffusion_commerciale: opposition,
+      matching_etablissements: [{ siret: "11111111100011", adresse: "1 RUE X 77630 BARBIZON" }],
+    });
+    expect(expandRecord(entity(true))[0]!.prospectingOptOut).toBe(true);
+    expect(expandRecord(entity(false))[0]).not.toHaveProperty("prospectingOptOut");
+    expect(expandRecord(entity(null))[0]).not.toHaveProperty("prospectingOptOut");
+  });
+});

@@ -35,7 +35,7 @@
 import { awaitHostSlot, httpJson, mapLimit } from "../engine.js";
 import { politeUa } from "../net.js";
 import { NACE_SECTIONS, naceSection } from "../classification/nace.js";
-import { divisionsOfSection } from "../classification/naf-codes.js";
+import { divisionsOfSection, NAF_CODES } from "../classification/naf-codes.js";
 import type { Dirigeant, GeoTarget, LaneCoverage, PostalAddress } from "../types.js";
 import { bboxHalfDiagonalM, firstText, insideBbox, isGenericTradeName } from "../util.js";
 import { RegisterUnreachable } from "./upstream.js";
@@ -253,6 +253,21 @@ function statusOf(raw: string | undefined): RegistryRecord["status"] {
   return "unknown";
 }
 
+/** What the register prints in place of a value its owner asked it not to publish. */
+const WITHHELD = "[NON-DIFFUSIBLE]";
+const published = <T>(value: T): T | undefined => (typeof value === "string" && value.includes(WITHHELD) ? undefined : value);
+
+/**
+ * An establishment of a natural person who opposed its publication
+ * (`statut_diffusion_etablissement: "P"`): no address, no sign, and what is left
+ * is the name of somebody who asked not to be listed there. Measured on
+ * Barbizon, 2026-12-22: four such rows reached the list, each called
+ * "[NON-DIFFUSIBLE]" with that person's name and birth month as its officer.
+ */
+export function isWithheldPerson(entity: any, establishment: any): boolean {
+  return establishment?.statut_diffusion_etablissement === "P" && String(entity?.nature_juridique ?? "").startsWith("1");
+}
+
 /**
  * One legal unit becomes one record per establishment near the target.
  *
@@ -284,15 +299,18 @@ export function expandRecord(entity: any): RegistryRecord[] {
     national: {
       nomComplet: entity?.nom_complet ?? undefined,
       nomRaisonSociale: entity?.nom_raison_sociale ?? undefined,
-      sigle: entity?.sigle ?? undefined,
+      sigle: published(entity?.sigle) ?? undefined,
       categorieEntreprise: entity?.categorie_entreprise ?? undefined,
     } as Record<string, unknown>,
+    // "Opposition à la réutilisation des données de l'unité légale à des fins de
+    // prospection commerciale" (GDPR art. 21(2), R.123-320 Code de commerce).
+    ...(entity?.opposition_diffusion_commerciale === true ? { prospectingOptOut: true as const } : {}),
   };
 
   const establishments: any[] = entity?.matching_etablissements?.length ? entity.matching_etablissements : entity?.siege ? [entity.siege] : [];
 
   return establishments
-    .filter((e) => e)
+    .filter((e) => e && !isWithheldPerson(entity, e))
     .map((e) => {
       const siege = entity?.siege;
       // The siege object carries a parsed address; matching_etablissements only
@@ -300,29 +318,31 @@ export function expandRecord(entity: any): RegistryRecord[] {
       const address: PostalAddress =
         siege && e.siret === siege.siret
           ? {
-              raw: siege.adresse ?? undefined,
-              numero: siege.numero_voie ?? undefined,
-              typeVoie: siege.type_voie ?? undefined,
-              libelleVoie: siege.libelle_voie ?? undefined,
-              codePostal: siege.code_postal ?? undefined,
+              raw: published(siege.adresse) ?? undefined,
+              numero: published(siege.numero_voie) ?? undefined,
+              typeVoie: published(siege.type_voie) ?? undefined,
+              libelleVoie: published(siege.libelle_voie) ?? undefined,
+              codePostal: published(siege.code_postal) ?? undefined,
               codeCommune: siege.commune ?? undefined,
               commune: siege.libelle_commune ?? undefined,
               pays: siege.libelle_pays_etranger ?? "France",
             }
-          : { ...parseRawAddress(e.adresse), codeCommune: e.commune ?? undefined, commune: e.libelle_commune ?? undefined, pays: "France" };
+          : { ...parseRawAddress(published(e.adresse)), codeCommune: e.commune ?? undefined, commune: e.libelle_commune ?? undefined, pays: "France" };
 
       const lat = Number.parseFloat(e.latitude);
       const lon = Number.parseFloat(e.longitude);
       const activityCode = e.activite_principale ?? entity?.activite_principale ?? undefined;
       // Trading names first: the sign over the door is what a prospector reads
       // and what OSM will have mapped. The legal name follows for matching.
-      const tradingNames = ((e.liste_enseignes ?? []) as unknown[]).filter((n): n is string => Boolean(typeof n === "string" && n.trim()));
+      const tradingNames = ((e.liste_enseignes ?? []) as unknown[]).filter((n): n is string => Boolean(typeof n === "string" && published(n)?.trim()));
       const legalName = firstText(entity?.nom_complet, entity?.nom_raison_sociale);
       // A sign that only names the trade ("CABINET DE KINESITHERAPIE") names no
       // one: the practitioner's legal name goes ahead of it.
       const ownSigns = tradingNames.filter((n) => !isGenericTradeName(n));
       const tradeSigns = tradingNames.filter((n) => isGenericTradeName(n));
-      const names = [...ownSigns, entity?.nom_complet, entity?.nom_raison_sociale, entity?.sigle, ...tradeSigns].filter((n): n is string => Boolean(n?.trim()));
+      const names = [...ownSigns, entity?.nom_complet, entity?.nom_raison_sociale, entity?.sigle, ...tradeSigns].filter((n): n is string =>
+        Boolean(published(n)?.trim()),
+      );
 
       return {
         ...base,
@@ -399,6 +419,7 @@ async function drain(
   label: string,
   opts: SireneOptions,
   existing: ReadonlyMap<string, RegistryRecord>,
+  withheld: Set<string>,
 ): Promise<{ records: RegistryRecord[]; total: number; limited: boolean; error?: string }> {
   const first = await fetchPage(query, 1);
   if (first.error) return { records: [], total: 0, limited: false, error: first.error };
@@ -409,6 +430,8 @@ async function drain(
   let limited = false;
   const push = (entities: any[]) => {
     for (const e of entities) {
+      for (const m of e?.matching_etablissements ?? [])
+        if (isWithheldPerson(e, m) && (!query.etatAdministratif || m.etat_administratif === query.etatAdministratif)) withheld.add(String(m.siret));
       for (const rec of applyClientFilters(expandRecord(e), query, endpoint)) {
         const key = registryRecordKey(rec);
         if (existing.has(key) || collectedKeys.has(key)) continue;
@@ -496,6 +519,7 @@ export async function fetchSirene(query: SireneQuery, opts: SireneOptions = {}):
   const budget = { left: maxResults };
   const notes: string[] = [];
   const bySiret = new Map<string, RegistryRecord>();
+  const withheld = new Set<string>();
   let partitions = 0;
   let truncated = false;
   let truncReason: string | undefined;
@@ -607,7 +631,7 @@ export async function fetchSirene(query: SireneQuery, opts: SireneOptions = {}):
     }
 
     partitions++;
-    const { records, limited, error } = await drain(part, partBudget, label, opts, bySiret);
+    const { records, limited, error } = await drain(part, partBudget, label, opts, bySiret, withheld);
     if (error) {
       notes.push(`sirene: ${label} stopped early — ${error}`);
       truncated = true;
@@ -639,6 +663,14 @@ export async function fetchSirene(query: SireneQuery, opts: SireneOptions = {}):
   }
 
   const records = [...bySiret.values()];
+  if (withheld.size) notes.push(`sirene: ${withheld.size} establishment(s) left out — each belongs to a person who opposed its publication`);
+  const optedOut = records.filter((r) => r.prospectingOptOut).length;
+  if (optedOut) {
+    const line = `sirene: ${optedOut} of ${records.length} establishments belong to a company that objected to commercial prospecting (RNE, GDPR art. 21) — see \`prospecting_opt_out\` in the CSV before contacting anyone`;
+    // The caller keeps what it is told; pushing it too would print it twice.
+    if (opts.onNote) opts.onNote(line);
+    else notes.push(line);
+  }
   return {
     records,
     notes,
@@ -831,6 +863,11 @@ export const frSirene: RegistryConnector = {
     checks.push({ name: "register still returns results[].siege", ok: Boolean(first?.siege) });
     checks.push({ name: "register still returns matching_etablissements", ok: Array.isArray(first?.matching_etablissements) });
     checks.push({
+      name: "register still says who objected to commercial prospecting",
+      ok: Boolean(first && "opposition_diffusion_commerciale" in first),
+      detail: "if this goes, `prospecting_opt_out` is empty for everyone and reads as nobody having objected",
+    });
+    checks.push({
       name: "register still keys finances by year",
       ok: Object.keys(first?.finances ?? {}).every((k) => /^\d{4}$/.test(k)),
     });
@@ -866,11 +903,22 @@ export const frSirene: RegistryConnector = {
     // The activity catalogue is harvested from this endpoint's own rejection
     // message, so a change in its shape silently freezes the split ladder.
     const rejected = await get(`${BASE}/search?activite_principale=__invalid__&per_page=1`);
-    const listed = [...String(rejected.data?.erreur ?? "").matchAll(/'(\d{2}\.\d{2}[A-Z])'/g)].length;
+    const listed = [...String(rejected.data?.erreur ?? "").matchAll(/'(\d{2}\.\d{2}[A-Z])'/g)].map((m) => m[1]!);
     checks.push({
       name: "register still lists the whole NAF catalogue in its rejection message",
-      ok: listed >= 600,
-      detail: `${listed} codes parsed out of the error; scripts/refresh-naf.mjs reads this`,
+      ok: listed.length >= 600,
+      detail: `${listed.length} codes parsed out of the error; scripts/refresh-naf.mjs reads this`,
+    });
+    // And the list itself: a code this file does not know is a slice of the
+    // economy the split ladder stops covering, without a word.
+    const known = new Set(NAF_CODES);
+    const live = new Set(listed);
+    const changed = [...listed.filter((c) => !known.has(c)).map((c) => `+${c}`), ...NAF_CODES.filter((c) => !live.has(c)).map((c) => `-${c}`)];
+    checks.push({
+      name: "the committed NAF catalogue still matches the register's",
+      ok: changed.length === 0,
+      inconclusive: listed.length < 600,
+      detail: changed.length ? `${changed.slice(0, 10).join(", ")} — run scripts/refresh-naf.mjs` : undefined,
     });
 
     return checks;

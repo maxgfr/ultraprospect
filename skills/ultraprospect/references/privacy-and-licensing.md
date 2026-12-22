@@ -57,6 +57,20 @@ What that leaves you responsible for, if the file contains people:
 - **Retention.** A prospect file is not a permanent record. Decide how long, and
   actually delete.
 
+### Some French companies have already said no
+
+The French register publishes each company's objection to the reuse of its data
+for commercial prospecting (GDPR article 21(2), article R.123-320 of the Code de
+commerce). It is common: 22 of 75 companies in a Barbizon sample. The engine
+keeps those rows, because a territory list is not only used for outreach, and
+marks them: `registry.prospectingOptOut` in `places.json`, `prospecting_opt_out`
+in the CSV, a line in the dossier packet, and a count in the run's notes.
+**Never propose an approach to one, and drop them from any outreach list.** An
+empty cell is not consent; other registers have no such field.
+
+An establishment whose owner, a natural person, had it withheld from publication
+is not listed at all. The notes say how many were left out.
+
 `--no-people` removes named individuals — register directors included — at scan
 time, before anything is written. Not at render time: a run that never held the
 names cannot leak them through a cached page, a stray artifact, or someone
@@ -109,3 +123,4 @@ answer is to leave it empty and say the site does not publish it.
 - Do the attributions travel with it?
 - Does every personal field trace to a page or an open-data record?
 - Is `--no-people` the better answer for this use?
+- Are the rows marked `prospecting_opt_out` out of anything meant for outreach?

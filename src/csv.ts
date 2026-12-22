@@ -85,6 +85,9 @@ const HEADER = [
   "pages_read",
   "sources",
   "match_confidence",
+  // "yes" when the register records an objection to commercial prospecting.
+  // Empty is not consent: most registers have no such field.
+  "prospecting_opt_out",
 ] as const;
 
 const FIT_ORDER = ["weak", "possible", "strong"] as const;
@@ -228,6 +231,7 @@ export function toCsv(places: readonly Place[], opts: CsvOptions = {}): string {
           place.pages.length,
           place.sources.join("+"),
           place.matchConfidence ?? "",
+          s?.prospectingOptOut ? "yes" : "",
         ],
         raw,
       ),
