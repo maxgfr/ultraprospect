@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.20.3](https://github.com/maxgfr/ultraprospect/compare/v3.20.2...v3.20.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* give every run its own folder, and let no preview write ([b2e7a7a](https://github.com/maxgfr/ultraprospect/commit/b2e7a7a242a912d96e4b3f0dfc90b2a220f57627))
+* keep objecting companies and people's names out of what is handed over ([f60de17](https://github.com/maxgfr/ultraprospect/commit/f60de17f240f1bb3af17031acf886f5c42284dd7))
+* report what a tenders search did not ask, and refuse a wrong hour or an unread flag ([e9c395f](https://github.com/maxgfr/ultraprospect/commit/e9c395fb5819c94bfeced2bebc43b0de67e4b3cf))
+
 ## [3.20.2](https://github.com/maxgfr/ultraprospect/compare/v3.20.1...v3.20.2) (2026-12-22)
 
 
