@@ -36,6 +36,8 @@ function zipOf(name: string, data: Buffer): Buffer {
 
 const release = JSON.parse(readFileSync(join(__dirname, "fixtures", "tenders", "de-release.json"), "utf8"));
 const zip = zipOf("export.json", Buffer.from(JSON.stringify({ releases: [release] })));
+const emptyZip = zipOf("export.json", Buffer.from(JSON.stringify({ releases: [] })));
+let served = zip;
 
 vi.mock("../src/engine.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/engine.js")>()),
@@ -43,7 +45,7 @@ vi.mock("../src/engine.js", async (importOriginal) => ({
   cacheDir: () => cache,
   httpGet: async (url: string) => {
     downloaded.push(new URL(url).searchParams.get("pubDay")!);
-    return { ok: true, status: 200, bytes: zip };
+    return { ok: true, status: 200, bytes: served };
   },
 }));
 
@@ -62,6 +64,7 @@ const query = (from: string) => ({
 
 beforeEach(() => {
   downloaded.length = 0;
+  served = zip;
 });
 
 describe("the German daily export", () => {
@@ -83,6 +86,17 @@ describe("the German daily export", () => {
     await deOeffentlichevergabe.search(query(dayAgo(3)));
     expect(downloaded).toContain(dayAgo(3));
     expect(downloaded).not.toContain(dayAgo(2));
+  });
+
+  it("says a day's export came empty, and does not keep that copy as the answer", async () => {
+    served = emptyZip;
+    const empty = await deOeffentlichevergabe.search({ ...query(dayAgo(9)), publishedTo: dayAgo(9) });
+    expect(empty.tenders).toEqual([]);
+    expect(empty.notes?.join(" ")).toMatch(/served EMPTY/);
+    served = zip;
+    downloaded.length = 0;
+    await deOeffentlichevergabe.search({ ...query(dayAgo(9)), publishedTo: dayAgo(9) });
+    expect(downloaded).toEqual([dayAgo(9)]);
   });
 
   it("says why a window that starts after the newest export downloaded nothing", async () => {

@@ -136,6 +136,53 @@ describe("BOAMP", () => {
     expect(t.sourceUrl).toBe("https://www.boamp.fr/pages/avis/?q=idweb:26-105857");
   });
 
+  // Measured on 2026-12-22: 38 of 40 national calls and 36 of 40 national awards
+  // (`famille: FNS`) carry a CPV, in the national form's own schema.
+  const national = {
+    idweb: "26-120745",
+    nature: "ATTRIBUTION",
+    famille: "FNS",
+    objet: "Désenfumage mécanique à Coeur de Ville",
+    dateparution: "2026-12-14",
+    titulaire: null,
+    donnees: JSON.stringify({
+      FNSimple: {
+        attribution: {
+          natureMarche: { codeCPV: { objetPrincipal: { classPrincipale: "45331210" } }, description: "Amélioration des installations" },
+          attributionMarche: "Lot N°1 - Désenfumage - Attributaires DETECT PRO SECURITE - Montant attribué : 533425 HT",
+        },
+      },
+    }),
+  };
+
+  it("reads the CPV of a national notice out of the national form", () => {
+    const t = boampToTender(national, NOW)!;
+    expect(t.cpv).toEqual(["45331210"]);
+    expect(t.national?.noCpvScheme).toBeUndefined();
+    // The point of it: a CPV-only search no longer drops the notice.
+    expect(keepByQuery(t, query({ cpv: ["45"], kinds: ["award"] }))).toBe(true);
+    expect(keepByQuery(t, query({ cpv: ["72"], kinds: ["award"] }))).toBe(false);
+  });
+
+  it("carries a national award's free text, and never parses a supplier out of it", () => {
+    const t = boampToTender(national, NOW)!;
+    expect(t.description).toContain("Attributaires DETECT PRO SECURITE");
+    expect(t.awards).toEqual([]);
+  });
+
+  it("reads the consultation documents of a national call", () => {
+    const call = {
+      idweb: "26-1",
+      nature: "APPEL_OFFRE",
+      famille: "FNS",
+      donnees: JSON.stringify({ FNSimple: { initial: { communication: { urlDocConsul: "https://www.marches-publics.info/x" }, natureMarche: {} } } }),
+    };
+    const t = boampToTender(call, NOW)!;
+    expect(t.documentsUrl).toBe("https://www.marches-publics.info/x");
+    // No CPV in this one: keywords have to judge it, as before.
+    expect(t.national?.noCpvScheme).toBe(true);
+  });
+
   it("sends keywords upstream, and the deadline floor only for calls", () => {
     const w = boampWhere(query({ keywords: ["logiciel"], deadlineAfter: "2026-11-02", publishedFrom: "2026-10-01" }));
     expect(w).toContain('nature IN ("APPEL_OFFRE")');

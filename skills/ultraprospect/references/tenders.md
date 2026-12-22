@@ -54,12 +54,15 @@ search hints — nothing is trusted because of its host).
   exact key `tenders` de-duplicates on. Publication numbers never join:
   TED's "722908-2026" and Find a Tender's "103248-2026" look alike.
 - **TED serves document URLs HTML-escaped** (`&amp;type=DCE`). Decoded on read.
-- **BOAMP has no CPV column.** The CPV is inside `donnees` (the eForms notice as
-  JSON), and only the European (`famille: JOUE`) notices carry one; most national
-  notices (FNS, MAPA) carry no eForms at all. So keywords are sent upstream
-  (`search(objet, …)`), and a CPV-only filter cannot judge a national notice —
-  it is dropped, not waved through. Measured: a 7-day CPV-only pass read 300 of
-  1 480 calls to keep 5.
+- **BOAMP has no CPV column.** The CPV is inside `donnees`, the notice as JSON:
+  eForms for the European ones (`famille: JOUE`), the national forms' own schema
+  for the rest. Measured on 40 of each: 38 FNS calls carry one, every DSP does,
+  no MAPA does. So keywords are sent upstream (`search(objet, …)`), and a
+  CPV-only filter cannot judge a MAPA notice — it is dropped, not waved through.
+  Pass keywords too when below-threshold calls matter.
+- **A national award rarely names its winner in a field.** On an FNS award the
+  result is a sentence the buyer typed; it is in the notice's `description`, and
+  `awards` does not count it as a supplier. Read it there and quote it.
 - **Opendatasoft refuses `offset + limit > 10000`** with a 400. A wider query is
   reported truncated.
 - **The German daily export publishes NO `tenderPeriod`** — no submission

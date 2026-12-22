@@ -10,20 +10,23 @@
 //   FNS and MAPA are national, below the EU thresholds, and exist nowhere else.
 //   That is why a French run with BOAMP is "all thresholds" and without it is
 //   not.
-// - There is NO CPV column. The CPV lives inside `donnees`, the eForms notice
-//   serialised as JSON, which `readEforms` walks. So a CPV filter cannot be
-//   sent upstream; it is applied after the fact, and the lane reports how many
-//   notices it had to read to apply it.
+// - There is NO CPV column. The CPV lives inside `donnees`, the notice
+//   serialised as JSON: eForms for JOUE, which `readEforms` walks, and the
+//   national forms' own schemas for the rest, which `readNational` walks. So a
+//   CPV filter cannot be sent upstream; it is applied after the fact, and the
+//   lane reports how many notices it had to read to apply it.
 // - Opendatasoft refuses `offset + limit > 10000` with a 400, verbatim:
 //   "Invalid value for sum of offset + limit API parameter: 10001 was found
 //   but <= 10000 is expected." A query wider than that is split by publication
 //   date, or reported truncated.
 // - Attribution notices carry `titulaire`: the winners' names, a list, with no
-//   identifier. Names alone are a lead, not an identity.
+//   identifier. Names alone are a lead, not an identity. It is null on nearly
+//   every FNS award: measured on 2026-12-22, 2 of the 42 awards published on
+//   2026-12-14 had one. There the winner is a sentence in `attributionMarche`.
 import { awaitHostSlot, httpJson } from "../engine.js";
 import { politeUa } from "../net.js";
 import type { NoticeKind, SearchOutcome, Tender, TenderConnector, TenderQuery } from "./types.js";
-import { dayOf, keepByQuery, natureOf, readEforms, statusFromDeadline } from "./util.js";
+import { cpvDigits, dayOf, keepByQuery, natureOf, readEforms, statusFromDeadline } from "./util.js";
 
 const BASE = "https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records";
 const CONNECTOR_ID = "fr-boamp";
@@ -66,11 +69,9 @@ export function boampWhere(q: TenderQuery): string {
   if (q.publishedFrom) parts.push(`dateparution >= date'${q.publishedFrom}'`);
   if (q.publishedTo) parts.push(`dateparution <= date'${q.publishedTo}'`);
   if (q.deadlineAfter && q.kinds.length === 1 && q.kinds[0] === "call") parts.push(`datelimitereponse >= date'${q.deadlineAfter}'`);
-  // Keywords go upstream whenever there are any. The notices BOAMP holds WITH
-  // a CPV are the JOUE ones — the same procedures TED returns, CPV and all — so
-  // what BOAMP adds is the national notices, which carry no CPV and can only be
-  // found by their words. Measured on 2026-11-02: a 7-day CPV-only pass read
-  // 300 of 1 480 calls to keep 5.
+  // Keywords go upstream whenever there are any: no CPV can be sent, so words
+  // are the only thing that narrows what has to be read. Measured on 2026-11-02:
+  // a 7-day CPV-only pass read 300 of 1 480 calls to keep 5.
   if (q.keywords.length) parts.push(`(${q.keywords.map((k) => `search(objet, "${k.replace(/"/g, "")}")`).join(" OR ")})`);
   return parts.join(" AND ");
 }
@@ -84,11 +85,47 @@ function parseDonnees(raw: unknown): unknown {
   }
 }
 
+/**
+ * What the national forms (FNSimple, MAPA, DSP) say, in their own schema.
+ *
+ * `readEforms` finds nothing in them, and for a while that was read as "a
+ * national notice has no CPV" — so a CPV-only search dropped every one of them.
+ * Measured on 2026-12-22, 40 notices of each: 38 FNS calls and 36 FNS awards
+ * carry one, every DSP does, and no MAPA does.
+ *
+ * `awardText` is the FNS award's result, a free sentence the buyer typed. It is
+ * carried to be read and quoted, never parsed: a lot may be unsuccessful, and a
+ * supplier guessed out of prose is a supplier nobody published.
+ */
+export function readNational(root: unknown): { cpv: string[]; documents: string[]; description?: string; awardText?: string } {
+  const cpv = new Set<string>();
+  const documents = new Set<string>();
+  let description: string | undefined;
+  let awardText: string | undefined;
+  const visit = (node: any): void => {
+    if (!node || typeof node !== "object") return;
+    for (const [key, value] of Object.entries<any>(node)) {
+      if (key === "classPrincipale") {
+        const code = cpvDigits(value);
+        if (code) cpv.add(code);
+      } else if ((key === "urlDocConsul" || key === "urlDocument") && /^https?:\/\//.test(String(value))) documents.add(String(value));
+      else if (key === "attributionMarche" && typeof value === "string") awardText ??= value.trim() || undefined;
+      else if (key === "natureMarche" && typeof value?.description === "string") description ??= value.description.trim() || undefined;
+      visit(value);
+    }
+  };
+  visit(root);
+  return { cpv: [...cpv], documents: [...documents], description, awardText };
+}
+
 export function toTender(r: any, now = new Date()): Tender | undefined {
   const idweb = r?.idweb;
   if (!idweb) return undefined;
   const kind = kindOfNature(r.nature);
-  const eforms = readEforms(parseDonnees(r.donnees));
+  const donnees = parseDonnees(r.donnees);
+  const eforms = readEforms(donnees);
+  const national = readNational(donnees);
+  const cpv = eforms.cpv.length ? eforms.cpv : national.cpv;
   const deadline: string | undefined = r.datelimitereponse ?? eforms.deadline ?? undefined;
   const titulaires: string[] = Array.isArray(r.titulaire) ? [...new Set(r.titulaire as string[])] : [];
   const european = r.famille === "JOUE";
@@ -100,16 +137,17 @@ export function toTender(r: any, now = new Date()): Tender | undefined {
     kind,
     status: statusFromDeadline(kind, deadline, now),
     title: r.objet ?? String(idweb),
+    description: [national.description, national.awardText].filter(Boolean).join("\n\n").slice(0, 4000) || undefined,
     language: "fr",
     buyer: { name: r.nomacheteur ?? "", country: "fr" },
-    cpv: eforms.cpv,
+    cpv,
     nature: natureOf(r.type_marche),
     procedure: r.procedure_libelle ?? r.type_procedure ?? undefined,
     value: eforms.estimated,
     lots: [],
     publishedAt: dayOf(r.dateparution),
     deadline,
-    documentsUrl: eforms.documents[0],
+    documentsUrl: eforms.documents[0] ?? national.documents[0],
     documentsAccess: "unknown",
     places: (r.code_departement ?? []).map((d: string) => `FR-${d}`),
     criteria: eforms.criteria,
@@ -127,10 +165,10 @@ export function toTender(r: any, now = new Date()): Tender | undefined {
       contractfolderid: r.contractfolderid ?? undefined,
       code_departement: r.code_departement ?? [],
       durationMonths: eforms.durationMonths,
-      // Measured: most national (FNS, MAPA) notices carry no eForms payload and
-      // so no CPV at all. A CPV filter cannot judge them; keywords must, and
-      // without keywords they are dropped rather than waved through.
-      ...(eforms.cpv.length ? {} : { noCpvScheme: true }),
+      // No CPV in either schema (every MAPA notice, and a few FNS): a CPV filter
+      // cannot judge it. Keywords must, and without keywords it is dropped rather
+      // than waved through.
+      ...(cpv.length ? {} : { noCpvScheme: true }),
     },
   };
 }
@@ -141,7 +179,7 @@ async function page(where: string, offset: number, limit: number): Promise<{ ok:
   const url = `${BASE}?${params.toString()}`;
   await awaitHostSlot(url, 300);
   const res = await httpJson("GET", url, undefined, { timeoutMs: 30_000, retries: 1, userAgent: politeUa(), maxBytes: 16 * 1024 * 1024 });
-  return { ok: res.ok, data: res.data, error: res.error ?? (res.data?.message as string | undefined) };
+  return { ok: res.ok, data: res.data, error: res.error ?? (res.data?.message as string | undefined) ?? (res.ok ? undefined : `HTTP ${res.status}`) };
 }
 
 export const frBoamp: TenderConnector = {
@@ -198,11 +236,29 @@ export const frBoamp: TenderConnector = {
     const rows: any[] = res.data?.results ?? [];
     const withDonnees = rows.filter((r) => typeof r.donnees === "string" && r.donnees.startsWith("{"));
     const tenders = rows.map((r) => toTender(r)).filter(Boolean) as Tender[];
+    // Asked for the column, not for the newest five awards: on a day when those
+    // are national ones, none of them names a winner there, and that sample read
+    // as drift on three runs out of eight. A dropped column answers 400; one
+    // that stopped being filled shows as a newest date falling behind.
+    const winners = await page(`nature = "ATTRIBUTION" AND titulaire IS NOT NULL`, 0, 1);
+    const newest: any = winners.data?.results?.[0];
+    const monthAgo = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const fns = await page(`nature = "APPEL_OFFRE" AND famille = "FNS"`, 0, 20);
+    const national = (fns.data?.results ?? []).map((r: any) => toTender(r)).filter(Boolean) as Tender[];
     return [
       { name: "BOAMP Opendatasoft still answers keyless", ok: res.ok && rows.length > 0, detail: res.error },
       { name: "BOAMP still reports total_count", ok: typeof res.data?.total_count === "number" },
       { name: "BOAMP still ships the eForms notice in `donnees`", ok: withDonnees.length > 0, detail: "the CPV and the document URLs live there" },
-      { name: "BOAMP attributions still list `titulaire`", ok: rows.some((r) => Array.isArray(r.titulaire)) },
+      {
+        name: "BOAMP attributions still list `titulaire`",
+        ok: Array.isArray(newest?.titulaire) && String(newest.dateparution) >= monthAgo,
+        detail: winners.error ?? `newest: ${newest?.dateparution ?? "none"}`,
+      },
+      {
+        name: "BOAMP national (FNS) calls still carry a CPV in their own form",
+        ok: national.some((t) => t.cpv.length > 0),
+        detail: fns.error ?? "without it a CPV-only search drops every national notice",
+      },
       { name: "BOAMP `famille` still tells JOUE from national", ok: tenders.some((t) => typeof t.national?.famille === "string") },
     ];
   },

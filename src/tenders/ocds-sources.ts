@@ -248,9 +248,11 @@ async function deDay(day: string, opts: { reuse?: boolean } = {}): Promise<{ ok:
   // Reused only if it was written after its day had fully passed AND the next
   // day too: an export fetched while its day was still "yesterday" could yet
   // be replaced, and re-reading that copy forever would freeze a partial day.
+  // Nor is a zip with no notice in it: Germany publishes on Sundays too, so an
+  // empty export is a day not filled in yet, and it would be reused forever.
   if (opts.reuse && existsSync(path) && statSync(path).mtimeMs > Date.parse(`${day}T00:00:00Z`) + 2 * 86_400_000) {
     const cached = await readDeZip(path);
-    if (cached.ok) return cached;
+    if (cached.ok && cached.releases.length > 0) return cached;
   }
   const url = `${DE}?pubDay=${day}&format=ocds.zip`;
   await awaitHostSlot(url, 500);
@@ -305,7 +307,8 @@ export const deOeffentlichevergabe: TenderConnector = {
       if (!res.ok) {
         failed += 1;
         notes.push(`oeffentlichevergabe.de: ${day} could not be read (${res.error}).`);
-      }
+      } else if (res.releases.length === 0)
+        notes.push(`oeffentlichevergabe.de: the export for ${day} was served EMPTY — not evidence that nothing was published.`);
       for (const r of res.releases) {
         const t = releaseToTender(r, { connectorId: "de-oeffentlichevergabe", country: "de", coverage: "all" });
         if (t) t.asOf = day;
@@ -330,8 +333,10 @@ export const deOeffentlichevergabe: TenderConnector = {
     };
   },
   async canary() {
-    const day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
-    const res = await deDay(day);
+    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+    // One empty day is a day; two in a row is the export having changed.
+    let res = await deDay(day(3));
+    if (res.ok && res.releases.length === 0) res = await deDay(day(4));
     const ts = res.releases
       .map((r) => releaseToTender(r, { connectorId: "de-oeffentlichevergabe", country: "de", coverage: "all" }))
       .filter(Boolean) as Tender[];

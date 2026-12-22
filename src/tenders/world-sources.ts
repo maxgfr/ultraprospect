@@ -855,11 +855,19 @@ export const wwWorldBank: TenderConnector = {
     return { tenders: out, total, truncated: partial, reason: partial ? `World Bank holds ${total} for this query; read ${read}, newest first` : undefined };
   },
   async canary() {
-    const res = await getJson(`${WB}?format=json&rows=3`);
+    // Fifty, not three: about four notices in five are contract awards, which have
+    // no deadline to carry. Three rows were all awards on three runs out of
+    // eight, and the canary called it drift each time.
+    const res = await getJson(`${WB}?format=json&rows=50`);
     const ts = (res.data?.procnotices ?? []).map(worldBankToTender).filter(Boolean) as Tender[];
+    const calls = ts.filter((t) => t.kind === "call");
     return [
       { name: "World Bank procnotices still answers keyless", ok: res.ok && ts.length > 0, detail: res.error },
-      { name: "World Bank notices still carry a submission deadline", ok: ts.some((t) => Boolean(t.deadline)), inconclusive: ts.length === 0 },
+      {
+        name: "World Bank notices still carry a submission deadline",
+        ok: calls.some((t) => Boolean(t.deadline)),
+        inconclusive: ts.length > 0 && calls.length === 0,
+      },
     ];
   },
   async probe() {
