@@ -13222,7 +13222,7 @@ function readBody(req) {
 }
 
 // src/version.ts
-var VERSION = "3.19.0";
+var VERSION = "3.20.0";
 
 // src/engine.ts
 function brandEngine() {

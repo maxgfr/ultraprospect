@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+# [3.20.0](https://github.com/maxgfr/ultraprospect/compare/v3.19.0...v3.20.0) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ingest:** refuse a register the disk cannot hold, and leave no hidden index ([33fbfad](https://github.com/maxgfr/ultraprospect/commit/33fbfad437dcbbb7b785e2a38d119bbdf1f36d0e))
+
+
+### Features
+
+* **cli:** print one command's flags with `<command> --help` ([bc0ccc1](https://github.com/maxgfr/ultraprospect/commit/bc0ccc1ba99aa7c0f2e1763b6117841865ae67fb))
+* **registry:** leave companies that object to prospecting out of the results ([71a6f3d](https://github.com/maxgfr/ultraprospect/commit/71a6f3d8fbc1ea19bb4bed62f1f4ed138235a86a))
+* **skill:** cut SKILL.md to its rules, gates and facts ([078dda5](https://github.com/maxgfr/ultraprospect/commit/078dda52904576fc7b747c0cec706030c5e0c727))
+
 # [3.19.0](https://github.com/maxgfr/ultraprospect/compare/v3.18.10...v3.19.0) (2026-12-22)
 
 
