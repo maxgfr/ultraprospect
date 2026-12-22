@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+# [3.19.0](https://github.com/maxgfr/ultraprospect/compare/v3.18.10...v3.19.0) (2026-12-22)
+
+
+### Bug Fixes
+
+* **check:** refuse an email address in a dossier that nobody published ([d3e4e9b](https://github.com/maxgfr/ultraprospect/commit/d3e4e9b28de5b9e26790845474deb9808c6e691a))
+* **cli:** report a geocoder outage and an empty run as what they are ([8f04b10](https://github.com/maxgfr/ultraprospect/commit/8f04b10f0df6aed0dfbc6bce828abcaaaece1199))
+* **confirm:** stop attaching a Norwegian namesake from another town ([94800f8](https://github.com/maxgfr/ultraprospect/commit/94800f8d3dacb2ba67061cd1e0aca9de0fbcce62))
+* **evals:** turn the weekly run red on drift, and only on drift ([3dac7e0](https://github.com/maxgfr/ultraprospect/commit/3dac7e0e16c190a59937022fc83bbdd7459cd6e1))
+* **tenders:** read the CPV and the result of a French national notice ([da8f596](https://github.com/maxgfr/ultraprospect/commit/da8f596347e2e6b75cea322f08c9e057900f14db))
+
+
+### Features
+
+* **registry:** mark French companies that objected to commercial prospecting ([e335fe5](https://github.com/maxgfr/ultraprospect/commit/e335fe53318096403a0cb80de26c6581d1610da1))
+
 ## [3.18.10](https://github.com/maxgfr/ultraprospect/compare/v3.18.9...v3.18.10) (2026-12-21)
 
 
