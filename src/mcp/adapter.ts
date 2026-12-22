@@ -322,7 +322,7 @@ export function createAdapter(): McpAdapter {
             // over MCP and never scanned.
             pick: typeof args.pick === "number" ? clampInt(args.pick, 1, 5, 1) : undefined,
           });
-          if (!resolved.ok) throw new ToolError(`${resolved.reason}. Call ultraprospect_where first, then pass its pick.`);
+          if (!resolved.ok) throw new ToolError(`${resolved.reason}.${resolved.unreachable ? "" : " Call ultraprospect_where first, then pass its pick."}`);
 
           const outcome = await runScan(resolved.target, {
             sections: typeof args.section === "string" ? args.section.split(",").map((s) => s.trim()) : undefined,
@@ -431,7 +431,11 @@ export function createAdapter(): McpAdapter {
           const wanted = only ? new Set(only) : undefined;
           const targets = needsConfirming(places).filter((p) => !wanted || wanted.has(p.id));
           if (targets.length === 0) {
-            const note = only ? "none of the ids in `only` is a place still waiting for a register record" : "every place already carries a register record";
+            const note = only
+              ? "none of the ids in `only` is a place still waiting for a register record"
+              : places.length === 0
+                ? `this run holds no place${manifest.truncated ? " and is TRUNCATED: a lane failed, so scan again before reading that as an empty territory" : ""}`
+                : "every place already carries a register record";
             return { text: JSON.stringify({ run: runDir, verified: 0, matched: 0, note }, null, 2) };
           }
           // The same refusal the CLI makes, and for the same reason: without pages

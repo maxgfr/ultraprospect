@@ -49,7 +49,15 @@ export interface GeocodeOptions {
  * a complete, plausible, wrong prospect file — the single worst output this tool
  * can emit, because nothing downstream would look off.
  */
-export type GeocodeResult = { ok: true; target: GeoTarget } | { ok: false; candidates: GeoCandidate[]; reason: string };
+export type GeocodeResult =
+  | { ok: true; target: GeoTarget }
+  | {
+      ok: false;
+      candidates: GeoCandidate[];
+      reason: string;
+      /** The geocoder never answered, so nothing is known about the place. */
+      unreachable?: true;
+    };
 
 interface NominatimHit {
   display_name?: string;
@@ -73,7 +81,13 @@ export async function resolveWhere(query: string, opts: GeocodeOptions = {}): Pr
   const q = query.trim();
   if (!q) return { ok: false, candidates: [], reason: "empty query" };
 
-  const hits = await nominatimSearch(q, opts);
+  const answer = await nominatimSearch(q, opts);
+  if ("down" in answer) {
+    // Not "no result": a town that exists would be reported as one that does not.
+    const reason = `the geocoder did not answer (${answer.down}) — "${q}" was not looked up. Try again, or aim with --lat/--long/--radius or --bbox`;
+    return { ok: false, candidates: [], reason, unreachable: true };
+  }
+  const { hits } = answer;
   if (hits.length === 0) {
     return { ok: false, candidates: [], reason: `no geocoder result for "${q}"` };
   }
@@ -128,7 +142,7 @@ function toCandidate(h: NominatimHit): GeoCandidate {
   };
 }
 
-async function nominatimSearch(q: string, opts: GeocodeOptions): Promise<NominatimHit[]> {
+async function nominatimSearch(q: string, opts: GeocodeOptions): Promise<{ hits: NominatimHit[] } | { down: string }> {
   const url = new URL(NOMINATIM);
   url.searchParams.set("q", q);
   url.searchParams.set("format", "jsonv2");
@@ -139,8 +153,9 @@ async function nominatimSearch(q: string, opts: GeocodeOptions): Promise<Nominat
 
   await awaitHostSlot(url.href, NOMINATIM_DELAY_MS);
   const res = await httpJson("GET", url.href, undefined, { timeoutMs: 20_000, acceptLanguage: opts.lang, userAgent: politeUa() });
-  if (!res.ok || !Array.isArray(res.data)) return [];
-  return res.data as NominatimHit[];
+  if (!res.ok) return { down: `nominatim: ${res.status ? `HTTP ${res.status}` : (res.error ?? "no response")}` };
+  if (!Array.isArray(res.data)) return { down: "nominatim: a body that is not its JSON" };
+  return { hits: res.data as NominatimHit[] };
 }
 
 async function toTarget(query: string, hit: NominatimHit, opts: GeocodeOptions): Promise<GeoTarget> {

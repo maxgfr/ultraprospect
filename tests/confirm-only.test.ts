@@ -8,7 +8,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { main } from "../src/cli.js";
 
 /** A German run of two places: one with a fetched page, one without. */
@@ -59,6 +59,26 @@ function run(): string {
   writeFileSync(join(dir, "places.json"), JSON.stringify([place("osm:n1", "Hafen Software GmbH", ["P1"]), place("osm:n2", "Elbe Logistik GmbH", [])]));
   return dir;
 }
+
+describe("confirm on a run that holds no place", () => {
+  it("says the run is empty and why, not that every place was confirmed", async () => {
+    // A live Norwegian scan on 2026-12-22, every Overpass mirror busy: 0 places,
+    // and `confirm` reported "every place already carries a register record".
+    const dir = run();
+    const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify({ ...manifest, truncated: true }));
+    writeFileSync(join(dir, "places.json"), "[]");
+    const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      await expect(main(["confirm", "--run", dir])).resolves.toBe(0);
+      const text = said.mock.calls.map((c) => String(c[0])).join("");
+      expect(text).toContain("this run holds no place and is TRUNCATED");
+      expect(text).not.toContain("every place already");
+    } finally {
+      said.mockRestore();
+    }
+  });
+});
 
 describe("confirm --only", () => {
   it("refuses a selection with no fetched page, although another place in the run has one", async () => {

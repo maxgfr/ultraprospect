@@ -608,7 +608,9 @@ async function cmdConfirm(values: Record<string, string>, bools: ReadonlySet<str
     say(
       only
         ? `confirm: none of the ${only.length} id(s) given to --only is a place still waiting for a register record — nothing to do`
-        : "confirm: every place already carries a register record — nothing to do",
+        : places.length === 0
+          ? `confirm: this run holds no place${manifest.truncated ? " and is TRUNCATED: a lane failed, so scan again before reading that as an empty territory" : ""} — nothing to do`
+          : "confirm: every place already carries a register record — nothing to do",
     );
     if (bools.has("json")) out(jsonLine({ run: runDir, verified: 0, matched: 0, undecided: 0, notFound: 0 }));
     return EXIT_OK;
@@ -745,7 +747,8 @@ async function targetFrom(values: Record<string, string>, positional: string) {
     if (result.candidates.length) say(`\nnext: re-run with --pick <n>, or give a more specific query (add the département, the postcode, or the country)`);
     // Refusing to choose is a deliberate outcome, not a crash: exit 2 is "you
     // must decide", the same code every other refusal in the family uses.
-    throw Object.assign(new Error(result.reason), { exitCode: EXIT_USAGE, handled: true });
+    // An outage is not one of those: there is nothing for the caller to decide.
+    throw Object.assign(new Error(result.reason), { exitCode: result.unreachable ? EXIT_FAILURE : EXIT_USAGE, handled: true });
   }
   return result.target;
 }
@@ -762,7 +765,10 @@ async function cmdWhere(values: Record<string, string>, bools: ReadonlySet<strin
     if (target.codeCommune) out(`  commune  INSEE ${target.codeCommune}`);
     if (target.countryCode) out(`  country  ${target.countryCode}`);
   }
-  say(`\nnext: ultraprospect scan --where ${JSON.stringify(target.query)}`);
+  // `--country` and `--pick` are what made this resolve; without them the
+  // suggested command can refuse the name, or find another place.
+  const hints = (["country", "pick"] as const).flatMap((k) => (values[k] ? [`--${k} ${values[k]}`] : []));
+  say(`\nnext: ${["ultraprospect scan --where", JSON.stringify(target.query), ...hints].join(" ")}`);
   return EXIT_OK;
 }
 

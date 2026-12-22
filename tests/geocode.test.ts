@@ -7,10 +7,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 let hits: unknown[] = [];
 /** What the Base Adresse Nationale answers, best first. Empty: it knows nothing. */
 let ban: unknown[] = [];
+/** Set to make Nominatim fail with this status. */
+let nominatimDown: number | undefined;
 
 vi.mock("../src/engine.js", () => ({
   awaitHostSlot: async () => 0,
   httpJson: async (_method: string, url: string) => {
+    if (url.includes("nominatim") && nominatimDown) return { ok: false, status: nominatimDown, data: "busy" };
     if (url.includes("nominatim")) return { ok: true, status: 200, data: hits };
     if (url.includes("api-adresse")) return { ok: true, status: 200, data: { type: "FeatureCollection", features: ban } };
     return { ok: false, status: 404, data: undefined };
@@ -44,6 +47,7 @@ const ISSOIRE_ARRONDISSEMENT = {
 beforeEach(() => {
   hits = [];
   ban = [];
+  nominatimDown = undefined;
 });
 
 /** A BAN feature, in the shape the live API returned in 2026-11. */
@@ -54,6 +58,20 @@ const banFeature = (type: string, citycode: string, postcode: string, lon: numbe
 });
 
 const fr = (over: Record<string, unknown>) => ({ ...ISSOIRE_COMMUNE, address: { country_code: "fr" }, ...over });
+
+describe("a geocoder that does not answer", () => {
+  it("is reported as an outage, never as a place that does not exist", async () => {
+    nominatimDown = 503;
+    const result = await resolveWhere("Issoire");
+    expect(result).toMatchObject({ ok: false, unreachable: true });
+    expect(result.ok ? "" : result.reason).toContain("HTTP 503");
+  });
+
+  it("still says so when it answered and knows no such place", async () => {
+    const result = await resolveWhere("zzqqxxyy");
+    expect(result).toEqual({ ok: false, candidates: [], reason: 'no geocoder result for "zzqqxxyy"' });
+  });
+});
 
 const SAINT_DENIS_93 = fr({
   display_name: "Saint-Denis, Seine-Saint-Denis, Île-de-France, France",

@@ -15011,6 +15011,11 @@ function statusOf(raw) {
   if (raw === "C" || raw === "F") return "ceased";
   return "unknown";
 }
+var WITHHELD = "[NON-DIFFUSIBLE]";
+var published = (value) => typeof value === "string" && value.includes(WITHHELD) ? void 0 : value;
+function isWithheldPerson(entity, establishment) {
+  return establishment?.statut_diffusion_etablissement === "P" && String(entity?.nature_juridique ?? "").startsWith("1");
+}
 function expandRecord(entity) {
   const siren = String(entity?.siren ?? "");
   const base4 = {
@@ -15034,31 +15039,36 @@ function expandRecord(entity) {
     national: {
       nomComplet: entity?.nom_complet ?? void 0,
       nomRaisonSociale: entity?.nom_raison_sociale ?? void 0,
-      sigle: entity?.sigle ?? void 0,
+      sigle: published(entity?.sigle) ?? void 0,
       categorieEntreprise: entity?.categorie_entreprise ?? void 0
-    }
+    },
+    // "Opposition à la réutilisation des données de l'unité légale à des fins de
+    // prospection commerciale" (GDPR art. 21(2), R.123-320 Code de commerce).
+    ...entity?.opposition_diffusion_commerciale === true ? { prospectingOptOut: true } : {}
   };
   const establishments = entity?.matching_etablissements?.length ? entity.matching_etablissements : entity?.siege ? [entity.siege] : [];
-  return establishments.filter((e) => e).map((e) => {
+  return establishments.filter((e) => e && !isWithheldPerson(entity, e)).map((e) => {
     const siege = entity?.siege;
     const address = siege && e.siret === siege.siret ? {
-      raw: siege.adresse ?? void 0,
-      numero: siege.numero_voie ?? void 0,
-      typeVoie: siege.type_voie ?? void 0,
-      libelleVoie: siege.libelle_voie ?? void 0,
-      codePostal: siege.code_postal ?? void 0,
+      raw: published(siege.adresse) ?? void 0,
+      numero: published(siege.numero_voie) ?? void 0,
+      typeVoie: published(siege.type_voie) ?? void 0,
+      libelleVoie: published(siege.libelle_voie) ?? void 0,
+      codePostal: published(siege.code_postal) ?? void 0,
       codeCommune: siege.commune ?? void 0,
       commune: siege.libelle_commune ?? void 0,
       pays: siege.libelle_pays_etranger ?? "France"
-    } : { ...parseRawAddress(e.adresse), codeCommune: e.commune ?? void 0, commune: e.libelle_commune ?? void 0, pays: "France" };
+    } : { ...parseRawAddress(published(e.adresse)), codeCommune: e.commune ?? void 0, commune: e.libelle_commune ?? void 0, pays: "France" };
     const lat = Number.parseFloat(e.latitude);
     const lon = Number.parseFloat(e.longitude);
     const activityCode = e.activite_principale ?? entity?.activite_principale ?? void 0;
-    const tradingNames = (e.liste_enseignes ?? []).filter((n) => Boolean(typeof n === "string" && n.trim()));
+    const tradingNames = (e.liste_enseignes ?? []).filter((n) => Boolean(typeof n === "string" && published(n)?.trim()));
     const legalName = firstText(entity?.nom_complet, entity?.nom_raison_sociale);
     const ownSigns = tradingNames.filter((n) => !isGenericTradeName(n));
     const tradeSigns = tradingNames.filter((n) => isGenericTradeName(n));
-    const names = [...ownSigns, entity?.nom_complet, entity?.nom_raison_sociale, entity?.sigle, ...tradeSigns].filter((n) => Boolean(n?.trim()));
+    const names = [...ownSigns, entity?.nom_complet, entity?.nom_raison_sociale, entity?.sigle, ...tradeSigns].filter(
+      (n) => Boolean(published(n)?.trim())
+    );
     return {
       ...base4,
       establishmentId: e.siret ?? void 0,
@@ -15106,7 +15116,7 @@ function applyClientFilters(records, query, endpoint) {
 function registryRecordKey(record2) {
   return record2.establishmentId ?? `siren:${record2.id}`;
 }
-async function drain(query, budget, label, opts, existing) {
+async function drain(query, budget, label, opts, existing, withheld) {
   const first = await fetchPage(query, 1);
   if (first.error) return { records: [], total: 0, limited: false, error: first.error };
   const endpoint = endpointFor(query);
@@ -15115,6 +15125,8 @@ async function drain(query, budget, label, opts, existing) {
   let limited = false;
   const push = (entities) => {
     for (const e of entities) {
+      for (const m of e?.matching_etablissements ?? [])
+        if (isWithheldPerson(e, m) && (!query.etatAdministratif || m.etat_administratif === query.etatAdministratif)) withheld.add(String(m.siret));
       for (const rec of applyClientFilters(expandRecord(e), query, endpoint)) {
         const key = registryRecordKey(rec);
         if (existing.has(key) || collectedKeys.has(key)) continue;
@@ -15176,6 +15188,7 @@ async function fetchSirene(query, opts = {}) {
   const budget = { left: maxResults };
   const notes = [];
   const bySiret = /* @__PURE__ */ new Map();
+  const withheld = /* @__PURE__ */ new Set();
   let partitions = 0;
   let truncated = false;
   let truncReason;
@@ -15260,7 +15273,7 @@ async function fetchSirene(query, opts = {}) {
       opts.onNote?.(`sirene: TRUNCATED \u2014 ${label} has at least ${HARD_CAP} results`);
     }
     partitions++;
-    const { records: records2, limited, error } = await drain(part, partBudget, label, opts, bySiret);
+    const { records: records2, limited, error } = await drain(part, partBudget, label, opts, bySiret, withheld);
     if (error) {
       notes.push(`sirene: ${label} stopped early \u2014 ${error}`);
       truncated = true;
@@ -15286,6 +15299,13 @@ async function fetchSirene(query, opts = {}) {
     opts.onNote?.(`sirene: hit the --max-results budget of ${maxResults} \u2014 the lane is INCOMPLETE`);
   }
   const records = [...bySiret.values()];
+  if (withheld.size) notes.push(`sirene: ${withheld.size} establishment(s) left out \u2014 each belongs to a person who opposed its publication`);
+  const optedOut = records.filter((r) => r.prospectingOptOut).length;
+  if (optedOut) {
+    const line = `sirene: ${optedOut} of ${records.length} establishments belong to a company that objected to commercial prospecting (RNE, GDPR art. 21) \u2014 see \`prospecting_opt_out\` in the CSV before contacting anyone`;
+    if (opts.onNote) opts.onNote(line);
+    else notes.push(line);
+  }
   return {
     records,
     notes,
@@ -15430,6 +15450,11 @@ var frSirene = {
     checks.push({ name: "register still returns results[].siege", ok: Boolean(first?.siege) });
     checks.push({ name: "register still returns matching_etablissements", ok: Array.isArray(first?.matching_etablissements) });
     checks.push({
+      name: "register still says who objected to commercial prospecting",
+      ok: Boolean(first && "opposition_diffusion_commerciale" in first),
+      detail: "if this goes, `prospecting_opt_out` is empty for everyone and reads as nobody having objected"
+    });
+    checks.push({
       name: "register still keys finances by year",
       ok: Object.keys(first?.finances ?? {}).every((k) => /^\d{4}$/.test(k))
     });
@@ -15453,11 +15478,20 @@ var frSirene = {
       ok: Array.isArray(legalFormResults) && legalFormResults.length > 0 && legalFormResults.every((entity) => entity?.nature_juridique === "9110" || entity?.nature_juridique === "5710")
     });
     const rejected = await get2(`${BASE4}/search?activite_principale=__invalid__&per_page=1`);
-    const listed = [...String(rejected.data?.erreur ?? "").matchAll(/'(\d{2}\.\d{2}[A-Z])'/g)].length;
+    const listed = [...String(rejected.data?.erreur ?? "").matchAll(/'(\d{2}\.\d{2}[A-Z])'/g)].map((m) => m[1]);
     checks.push({
       name: "register still lists the whole NAF catalogue in its rejection message",
-      ok: listed >= 600,
-      detail: `${listed} codes parsed out of the error; scripts/refresh-naf.mjs reads this`
+      ok: listed.length >= 600,
+      detail: `${listed.length} codes parsed out of the error; scripts/refresh-naf.mjs reads this`
+    });
+    const known = new Set(NAF_CODES);
+    const live = new Set(listed);
+    const changed = [...listed.filter((c) => !known.has(c)).map((c) => `+${c}`), ...NAF_CODES.filter((c) => !live.has(c)).map((c) => `-${c}`)];
+    checks.push({
+      name: "the committed NAF catalogue still matches the register's",
+      ok: changed.length === 0,
+      inconclusive: listed.length < 600,
+      detail: changed.length ? `${changed.slice(0, 10).join(", ")} \u2014 run scripts/refresh-naf.mjs` : void 0
     });
     return checks;
   },
@@ -17503,7 +17537,7 @@ function toRecord5(unit) {
   const name = unit?.navn;
   const historic = (unit?.historiskeNavn ?? []).map((h) => h?.navn).filter(Boolean);
   const activityCode = unit?.naeringskode1?.kode ?? void 0;
-  const address = addressOf5(unit?.beliggenhetsadresse ?? unit?.postadresse);
+  const address = addressOf5(unit?.forretningsadresse ?? unit?.beliggenhetsadresse ?? unit?.postadresse);
   return {
     connectorId: CONNECTOR_ID9,
     id: String(id),
@@ -17547,7 +17581,7 @@ var noBrreg = {
     const name = query.names.find((n) => n?.trim());
     if (!name) return [];
     const params = new URLSearchParams({ navn: name, size: String(Math.min(20, query.limit ?? 5)) });
-    if (query.postcode) params.set("postadresse.postnummer", query.postcode);
+    if (query.postcode) params.set("forretningsadresse.postnummer", query.postcode);
     const data = await get5(`/enheter?${params.toString()}`, true);
     return (data?._embedded?.enheter ?? []).map(toRecord5).filter((r) => Boolean(r));
   },
@@ -17572,6 +17606,11 @@ var noBrreg = {
         name: "Brreg still publishes the company's own website (hjemmeside)",
         ok: typeof unit?.hjemmeside === "string" && unit.hjemmeside.length > 0,
         detail: "if this goes, Norwegian websites have to be found by search like everywhere else"
+      },
+      {
+        name: "Brreg still files a company's address under forretningsadresse",
+        ok: Boolean(unit?.forretningsadresse?.poststed && unit.forretningsadresse.postnummer),
+        detail: "without it a name lookup cannot tell a company from its namesake in another town"
       },
       { name: "Brreg naeringskode1 still resolves to a NACE section", ok: Boolean(rec?.section) }
     ];
@@ -18982,11 +19021,34 @@ function parseDonnees(raw) {
     return void 0;
   }
 }
+function readNational(root2) {
+  const cpv = /* @__PURE__ */ new Set();
+  const documents = /* @__PURE__ */ new Set();
+  let description;
+  let awardText;
+  const visit = (node) => {
+    if (!node || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "classPrincipale") {
+        const code = cpvDigits(value);
+        if (code) cpv.add(code);
+      } else if ((key === "urlDocConsul" || key === "urlDocument") && /^https?:\/\//.test(String(value))) documents.add(String(value));
+      else if (key === "attributionMarche" && typeof value === "string") awardText ??= value.trim() || void 0;
+      else if (key === "natureMarche" && typeof value?.description === "string") description ??= value.description.trim() || void 0;
+      visit(value);
+    }
+  };
+  visit(root2);
+  return { cpv: [...cpv], documents: [...documents], description, awardText };
+}
 function toTender2(r, now = /* @__PURE__ */ new Date()) {
   const idweb = r?.idweb;
   if (!idweb) return void 0;
   const kind = kindOfNature(r.nature);
-  const eforms = readEforms(parseDonnees(r.donnees));
+  const donnees = parseDonnees(r.donnees);
+  const eforms = readEforms(donnees);
+  const national = readNational(donnees);
+  const cpv = eforms.cpv.length ? eforms.cpv : national.cpv;
   const deadline = r.datelimitereponse ?? eforms.deadline ?? void 0;
   const titulaires = Array.isArray(r.titulaire) ? [...new Set(r.titulaire)] : [];
   const european = r.famille === "JOUE";
@@ -18998,16 +19060,17 @@ function toTender2(r, now = /* @__PURE__ */ new Date()) {
     kind,
     status: statusFromDeadline(kind, deadline, now),
     title: r.objet ?? String(idweb),
+    description: [national.description, national.awardText].filter(Boolean).join("\n\n").slice(0, 4e3) || void 0,
     language: "fr",
     buyer: { name: r.nomacheteur ?? "", country: "fr" },
-    cpv: eforms.cpv,
+    cpv,
     nature: natureOf(r.type_marche),
     procedure: r.procedure_libelle ?? r.type_procedure ?? void 0,
     value: eforms.estimated,
     lots: [],
     publishedAt: dayOf(r.dateparution),
     deadline,
-    documentsUrl: eforms.documents[0],
+    documentsUrl: eforms.documents[0] ?? national.documents[0],
     documentsAccess: "unknown",
     places: (r.code_departement ?? []).map((d) => `FR-${d}`),
     criteria: eforms.criteria,
@@ -19025,10 +19088,10 @@ function toTender2(r, now = /* @__PURE__ */ new Date()) {
       contractfolderid: r.contractfolderid ?? void 0,
       code_departement: r.code_departement ?? [],
       durationMonths: eforms.durationMonths,
-      // Measured: most national (FNS, MAPA) notices carry no eForms payload and
-      // so no CPV at all. A CPV filter cannot judge them; keywords must, and
-      // without keywords they are dropped rather than waved through.
-      ...eforms.cpv.length ? {} : { noCpvScheme: true }
+      // No CPV in either schema (every MAPA notice, and a few FNS): a CPV filter
+      // cannot judge it. Keywords must, and without keywords it is dropped rather
+      // than waved through.
+      ...cpv.length ? {} : { noCpvScheme: true }
     }
   };
 }
@@ -19038,7 +19101,7 @@ async function page(where, offset, limit) {
   const url = `${BASE9}?${params.toString()}`;
   await awaitHostSlot(url, 300);
   const res = await httpJson("GET", url, void 0, { timeoutMs: 3e4, retries: 1, userAgent: politeUa(), maxBytes: 16 * 1024 * 1024 });
-  return { ok: res.ok, data: res.data, error: res.error ?? res.data?.message };
+  return { ok: res.ok, data: res.data, error: res.error ?? res.data?.message ?? (res.ok ? void 0 : `HTTP ${res.status}`) };
 }
 var frBoamp = {
   id: CONNECTOR_ID13,
@@ -19086,11 +19149,25 @@ var frBoamp = {
     const rows = res.data?.results ?? [];
     const withDonnees = rows.filter((r) => typeof r.donnees === "string" && r.donnees.startsWith("{"));
     const tenders = rows.map((r) => toTender2(r)).filter(Boolean);
+    const winners = await page(`nature = "ATTRIBUTION" AND titulaire IS NOT NULL`, 0, 1);
+    const newest = winners.data?.results?.[0];
+    const monthAgo = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const fns = await page(`nature = "APPEL_OFFRE" AND famille = "FNS"`, 0, 20);
+    const national = (fns.data?.results ?? []).map((r) => toTender2(r)).filter(Boolean);
     return [
       { name: "BOAMP Opendatasoft still answers keyless", ok: res.ok && rows.length > 0, detail: res.error },
       { name: "BOAMP still reports total_count", ok: typeof res.data?.total_count === "number" },
       { name: "BOAMP still ships the eForms notice in `donnees`", ok: withDonnees.length > 0, detail: "the CPV and the document URLs live there" },
-      { name: "BOAMP attributions still list `titulaire`", ok: rows.some((r) => Array.isArray(r.titulaire)) },
+      {
+        name: "BOAMP attributions still list `titulaire`",
+        ok: Array.isArray(newest?.titulaire) && String(newest.dateparution) >= monthAgo,
+        detail: winners.error ?? `newest: ${newest?.dateparution ?? "none"}`
+      },
+      {
+        name: "BOAMP national (FNS) calls still carry a CPV in their own form",
+        ok: national.some((t) => t.cpv.length > 0),
+        detail: fns.error ?? "without it a CPV-only search drops every national notice"
+      },
       { name: "BOAMP `famille` still tells JOUE from national", ok: tenders.some((t) => typeof t.national?.famille === "string") }
     ];
   },
@@ -19452,7 +19529,7 @@ async function deDay(day, opts = {}) {
   const path = join8(dir2, `${day}.zip`);
   if (opts.reuse && existsSync14(path) && statSync9(path).mtimeMs > Date.parse(`${day}T00:00:00Z`) + 2 * 864e5) {
     const cached = await readDeZip(path);
-    if (cached.ok) return cached;
+    if (cached.ok && cached.releases.length > 0) return cached;
   }
   const url = `${DE}?pubDay=${day}&format=ocds.zip`;
   await awaitHostSlot(url, 500);
@@ -19498,7 +19575,8 @@ var deOeffentlichevergabe = {
       if (!res.ok) {
         failed += 1;
         notes.push(`oeffentlichevergabe.de: ${day} could not be read (${res.error}).`);
-      }
+      } else if (res.releases.length === 0)
+        notes.push(`oeffentlichevergabe.de: the export for ${day} was served EMPTY \u2014 not evidence that nothing was published.`);
       for (const r of res.releases) {
         const t = releaseToTender(r, { connectorId: "de-oeffentlichevergabe", country: "de", coverage: "all" });
         if (t) t.asOf = day;
@@ -19519,8 +19597,9 @@ var deOeffentlichevergabe = {
     };
   },
   async canary() {
-    const day = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
-    const res = await deDay(day);
+    const day = (ago) => new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
+    let res = await deDay(day(3));
+    if (res.ok && res.releases.length === 0) res = await deDay(day(4));
     const ts = res.releases.map((r) => releaseToTender(r, { connectorId: "de-oeffentlichevergabe", country: "de", coverage: "all" })).filter(Boolean);
     return [
       { name: "oeffentlichevergabe.de still publishes a keyless daily OCDS zip", ok: res.ok && res.releases.length > 0, detail: res.error },
@@ -20285,11 +20364,16 @@ var wwWorldBank = {
     return { tenders: out2, total, truncated: partial, reason: partial ? `World Bank holds ${total} for this query; read ${read2}, newest first` : void 0 };
   },
   async canary() {
-    const res = await getJson2(`${WB}?format=json&rows=3`);
+    const res = await getJson2(`${WB}?format=json&rows=50`);
     const ts = (res.data?.procnotices ?? []).map(worldBankToTender).filter(Boolean);
+    const calls = ts.filter((t) => t.kind === "call");
     return [
       { name: "World Bank procnotices still answers keyless", ok: res.ok && ts.length > 0, detail: res.error },
-      { name: "World Bank notices still carry a submission deadline", ok: ts.some((t) => Boolean(t.deadline)), inconclusive: ts.length === 0 }
+      {
+        name: "World Bank notices still carry a submission deadline",
+        ok: calls.some((t) => Boolean(t.deadline)),
+        inconclusive: ts.length > 0 && calls.length === 0
+      }
     ];
   },
   async probe() {
@@ -20446,7 +20530,7 @@ function extractPhones(html, pageId) {
   }
   return [...out2.values()];
 }
-var NOT_A_PROFILE = /\/(?:sharer|share|intent|embed|watch|shorts|login|signup|home|policies|privacy|legal|about|developers?|plugins?|tr\?id=)\b|[?&](?:u|text|url|status|via)=/i;
+var NOT_A_PROFILE = /\/(?:sharer|share|intent|embed|watch|shorts|login|signup|home|policies|privacy|legal|about|developers?|plugins?|tr\?id=|2008\/fbml|squarespace)\b|[?&](?:u|text|url|status|via)=/i;
 function extractSocials(html, pageId) {
   const out2 = /* @__PURE__ */ new Map();
   const re = /https?:\/\/(?:[a-z]{2,3}\.)?(?:www\.)?(facebook\.com|instagram\.com|linkedin\.com|twitter\.com|x\.com|youtube\.com|tiktok\.com)\/[^\s"'<>)]+/gi;
@@ -20996,7 +21080,12 @@ var AMBIGUITY_RATIO = 0.85;
 async function resolveWhere(query, opts = {}) {
   const q = query.trim();
   if (!q) return { ok: false, candidates: [], reason: "empty query" };
-  const hits = await nominatimSearch(q, opts);
+  const answer = await nominatimSearch(q, opts);
+  if ("down" in answer) {
+    const reason = `the geocoder did not answer (${answer.down}) \u2014 "${q}" was not looked up. Try again, or aim with --lat/--long/--radius or --bbox`;
+    return { ok: false, candidates: [], reason, unreachable: true };
+  }
+  const { hits } = answer;
   if (hits.length === 0) {
     return { ok: false, candidates: [], reason: `no geocoder result for "${q}"` };
   }
@@ -21051,8 +21140,9 @@ async function nominatimSearch(q, opts) {
   if (opts.lang) url.searchParams.set("accept-language", opts.lang);
   await awaitHostSlot(url.href, NOMINATIM_DELAY_MS);
   const res = await httpJson("GET", url.href, void 0, { timeoutMs: 2e4, acceptLanguage: opts.lang, userAgent: politeUa() });
-  if (!res.ok || !Array.isArray(res.data)) return [];
-  return res.data;
+  if (!res.ok) return { down: `nominatim: ${res.status ? `HTTP ${res.status}` : res.error ?? "no response"}` };
+  if (!Array.isArray(res.data)) return { down: "nominatim: a body that is not its JSON" };
+  return { hits: res.data };
 }
 async function toTarget(query, hit, opts) {
   const lat = Number(hit.lat);
@@ -23900,7 +23990,10 @@ var HEADER = [
   "last_content_at",
   "pages_read",
   "sources",
-  "match_confidence"
+  "match_confidence",
+  // "yes" when the register records an objection to commercial prospecting.
+  // Empty is not consent: most registers have no such field.
+  "prospecting_opt_out"
 ];
 var FIT_ORDER = ["weak", "possible", "strong"];
 function parseMinFit(raw) {
@@ -24004,7 +24097,8 @@ function toCsv(places, opts = {}) {
           sg?.lastContentAt ?? "",
           place.pages.length,
           place.sources.join("+"),
-          place.matchConfidence ?? ""
+          place.matchConfidence ?? "",
+          s?.prospectingOptOut ? "yes" : ""
         ],
         raw
       )
@@ -24112,6 +24206,8 @@ function factSheet(place) {
       const ev = place.registryEvidence;
       l.push(`- how the register was matched: ${ev.mode} / ${ev.how}${ev.legalId ? ` (${ev.legalId}${ev.from ? ` read from [${ev.from}]` : ""})` : ""}`);
     }
+    if (s.prospectingOptOut)
+      l.push("- **OBJECTED TO COMMERCIAL PROSPECTING** \u2014 the register records it (GDPR art. 21). Say so first; do not propose an approach.");
     if (s.asOf) {
       l.push(
         `- **AS OF ${s.asOf}** \u2014 this register record comes from a bulk open-data snapshot, not from asking the register. Write it with its date; the gate requires it.`
@@ -28304,7 +28400,7 @@ function createAdapter() {
             // over MCP and never scanned.
             pick: typeof args.pick === "number" ? clampInt(args.pick, 1, 5, 1) : void 0
           });
-          if (!resolved2.ok) throw new ToolError(`${resolved2.reason}. Call ultraprospect_where first, then pass its pick.`);
+          if (!resolved2.ok) throw new ToolError(`${resolved2.reason}.${resolved2.unreachable ? "" : " Call ultraprospect_where first, then pass its pick."}`);
           const outcome = await runScan(resolved2.target, {
             sections: typeof args.section === "string" ? args.section.split(",").map((s) => s.trim()) : void 0,
             legalForms: typeof args.legalForms === "string" ? args.legalForms.split(",").map((s) => s.trim()) : void 0,
@@ -28407,7 +28503,7 @@ ${JSON.stringify({ ok: report2.ok, errors: report2.errors, warnings: report2.war
           const wanted = only ? new Set(only) : void 0;
           const targets = needsConfirming(places).filter((p) => !wanted || wanted.has(p.id));
           if (targets.length === 0) {
-            const note = only ? "none of the ids in `only` is a place still waiting for a register record" : "every place already carries a register record";
+            const note = only ? "none of the ids in `only` is a place still waiting for a register record" : places.length === 0 ? `this run holds no place${manifest.truncated ? " and is TRUNCATED: a lane failed, so scan again before reading that as an empty territory" : ""}` : "every place already carries a register record";
             return { text: JSON.stringify({ run: runDir, verified: 0, matched: 0, note }, null, 2) };
           }
           if (targets.filter((p) => p.pages.length > 0).length === 0) {
@@ -29829,7 +29925,7 @@ async function cmdConfirm(values, bools) {
   const targets = needsConfirming(places).filter((p) => !wanted || wanted.has(p.id));
   if (targets.length === 0) {
     say(
-      only ? `confirm: none of the ${only.length} id(s) given to --only is a place still waiting for a register record \u2014 nothing to do` : "confirm: every place already carries a register record \u2014 nothing to do"
+      only ? `confirm: none of the ${only.length} id(s) given to --only is a place still waiting for a register record \u2014 nothing to do` : places.length === 0 ? `confirm: this run holds no place${manifest.truncated ? " and is TRUNCATED: a lane failed, so scan again before reading that as an empty territory" : ""} \u2014 nothing to do` : "confirm: every place already carries a register record \u2014 nothing to do"
     );
     if (bools.has("json")) out(jsonLine({ run: runDir, verified: 0, matched: 0, undecided: 0, notFound: 0 }));
     return EXIT_OK;
@@ -29940,7 +30036,7 @@ async function targetFrom(values, positional) {
     }
     if (result.candidates.length) say(`
 next: re-run with --pick <n>, or give a more specific query (add the d\xE9partement, the postcode, or the country)`);
-    throw Object.assign(new Error(result.reason), { exitCode: EXIT_USAGE, handled: true });
+    throw Object.assign(new Error(result.reason), { exitCode: result.unreachable ? EXIT_FAILURE : EXIT_USAGE, handled: true });
   }
   return result.target;
 }
@@ -29956,8 +30052,9 @@ async function cmdWhere(values, bools, positional) {
     if (target.codeCommune) out(`  commune  INSEE ${target.codeCommune}`);
     if (target.countryCode) out(`  country  ${target.countryCode}`);
   }
+  const hints = ["country", "pick"].flatMap((k) => values[k] ? [`--${k} ${values[k]}`] : []);
   say(`
-next: ultraprospect scan --where ${JSON.stringify(target.query)}`);
+next: ${["ultraprospect scan --where", JSON.stringify(target.query), ...hints].join(" ")}`);
   return EXIT_OK;
 }
 async function cmdScan(values, bools, positional) {
