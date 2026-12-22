@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.20.2](https://github.com/maxgfr/ultraprospect/compare/v3.20.1...v3.20.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* start on every Node 18, and count objections in the files shown ([4ab4961](https://github.com/maxgfr/ultraprospect/commit/4ab49615a1c8e1613364b00bec3a77c7d9f03113))
+* **watch:** never list a company that objects to prospecting as a prospect ([4d9738b](https://github.com/maxgfr/ultraprospect/commit/4d9738b15d47d53c40c7fa0fc494921bcb05b4ce))
+
 ## [3.20.1](https://github.com/maxgfr/ultraprospect/compare/v3.20.0...v3.20.1) (2026-12-22)
 
 
