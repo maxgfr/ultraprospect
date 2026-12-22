@@ -43,12 +43,48 @@ export function newRun(outRoot: string, label: string): RunPaths {
   const slug = slugify(shortLabel(label)) || "run";
   const id = runId();
   const root = resolve(outRoot);
-  const dir = join(root, "runs", `${slug}-${id}`);
+  return { root, dir: claimRunDir(root, `${slug}-${id}`), slug, id };
+}
+
+/**
+ * A run directory nobody else has: `<root>/runs/<name>`, or `<name>-2`, `-3`….
+ *
+ * A name is a label and the second it was made in, so two runs over the same
+ * place within one second had the same one, and the later replaced the records
+ * of the earlier. Creating the folder is the claim: `mkdir` fails when it exists,
+ * for two processes started together too.
+ */
+export function claimRunDir(root: string, name: string): string {
+  const runs = join(root, "runs");
   // `--stdout` promises to write nothing. Every artifact already honours it
   // through the engine's writeArtifact, and an empty runs/<slug>-<id>/ left
   // behind by this mkdir was the one thing on disk that did not.
-  if (!isNoWrite()) mkdirSync(dir, { recursive: true });
-  return { root, dir, slug, id };
+  if (isNoWrite()) return join(runs, name);
+  mkdirSync(runs, { recursive: true });
+  for (let n = 1; ; n++) {
+    const dir = join(runs, n === 1 ? name : `${name}-${n}`);
+    try {
+      mkdirSync(dir);
+      return dir;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+  }
+}
+
+/**
+ * The newest run under `runsDir` that `accept` takes, by the build time its
+ * manifest records. The folder name leads with the place, so sorting names
+ * picked by alphabet: Zurich, scanned first, over Agen, scanned last.
+ */
+export function newestRun(runsDir: string, accept: (m: RunManifest) => boolean = () => true): string | undefined {
+  const runs = readdirSync(runsDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => ({ name: e.name, m: readManifest<RunManifest>(join(runsDir, e.name)) }))
+    .filter((c): c is { name: string; m: RunManifest } => Boolean(c.m && accept(c.m)))
+    .sort((a, b) => (a.m.builtAt ?? "").localeCompare(b.m.builtAt ?? "") || a.name.localeCompare(b.name, "en", { numeric: true }));
+  const newest = runs.at(-1);
+  return newest && join(runsDir, newest.name);
 }
 
 /**
@@ -63,13 +99,9 @@ export function resolveRun(pathOrRoot: string): string {
   if (existsSync(join(p, "manifest.json"))) return p;
   const runsDir = existsSync(join(p, "runs")) ? join(p, "runs") : p;
   if (!existsSync(runsDir)) throw new Error(`no run directory at ${p}`);
-  const candidates = readdirSync(runsDir, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && existsSync(join(runsDir, e.name, "manifest.json")))
-    .map((e) => e.name)
-    .sort();
-  const newest = candidates.at(-1);
+  const newest = newestRun(runsDir);
   if (!newest) throw new Error(`no run with a manifest.json under ${runsDir}`);
-  return join(runsDir, newest);
+  return newest;
 }
 
 /**

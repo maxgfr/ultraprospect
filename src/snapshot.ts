@@ -52,7 +52,7 @@ import { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { pipeline } from "node:stream/promises";
 import { join } from "node:path";
-import { cacheDir, fnv1a64, slugify } from "./engine.js";
+import { cacheDir, fnv1a64, isNoWrite, slugify } from "./engine.js";
 import { bunzip2Blocks } from "./bunzip2.js";
 import { openZipMember, zipEntries } from "./zip.js";
 import { politeUa } from "./net.js";
@@ -581,6 +581,15 @@ function takeIngestLock(connectorId: string, target: string): () => void {
   throw new Error(`ingest: could not take the ingest lock at ${path}; another ingest of ${connectorId} keeps taking it.`);
 }
 
+/** The index IS what `ingest` produces, so with writing off there is nothing it could do, or show. */
+export function refuseUnderNoWrite(command: string): void {
+  if (!isNoWrite()) return;
+  throw Object.assign(
+    new Error(`${command} only changes the register cache, so it has no --stdout form (or ULTRAPROSPECT_NO_WRITE=1). Nothing was read, written or deleted.`),
+    { exitCode: 2 },
+  );
+}
+
 /**
  * Fetch a bulk export and index it into the cache.
  *
@@ -590,6 +599,7 @@ function takeIngestLock(connectorId: string, target: string): () => void {
  * neither snapshot ever said.
  */
 export async function ingestSnapshot(connectorId: string, source: SnapshotSource, opts: IngestOptions = {}): Promise<SnapshotMeta> {
+  refuseUnderNoWrite("ingest");
   const target = dir(connectorId);
   mkdirSync(target, { recursive: true });
   const release = takeIngestLock(connectorId, target);
@@ -964,6 +974,7 @@ export function unreadableSnapshots(): SnapshotMeta[] {
 
 /** Drop a snapshot, for `ingest --forget`. */
 export function forgetSnapshot(connectorId: string): boolean {
+  refuseUnderNoWrite("ingest --forget");
   const target = dir(connectorId);
   if (!existsSync(target)) return false;
   rmSync(target, { recursive: true, force: true });
