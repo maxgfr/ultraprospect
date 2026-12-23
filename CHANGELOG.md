@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.20.4](https://github.com/maxgfr/ultraprospect/compare/v3.20.3...v3.20.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* **engine:** update the shared engine, and let it name the run directories ([e245682](https://github.com/maxgfr/ultraprospect/commit/e2456821ecbe20179321884add0dfa5b9efc061d))
+
 ## [3.20.3](https://github.com/maxgfr/ultraprospect/compare/v3.20.2...v3.20.3) (2026-12-22)
 
 
