@@ -15,8 +15,8 @@
 // and the newest run of the right KIND is taken.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { readJsonSafe, readManifest, runId, slugify, writeArtifact } from "../engine.js";
-import { claimRunDir, emptyManifest, newestRun } from "../run.js";
+import { claimRunDir, readJsonSafe, readManifest, runId, slugify, writeArtifact } from "../engine.js";
+import { emptyManifest, newestRun } from "../run.js";
 import type { RunManifest } from "../types.js";
 import { tenderConnectorById } from "./index.js";
 import type { Tender, TenderLane } from "./types.js";
@@ -59,7 +59,7 @@ export function isTenderManifest(m: RunManifest | undefined): m is TenderManifes
 
 export function newTenderRun(outRoot: string, label: string): { dir: string; slug: string } {
   const slug = slugify(`tenders-${label}`).slice(0, 60) || "tenders";
-  return { dir: claimRunDir(resolve(outRoot), `${slug}-${runId()}`), slug };
+  return { dir: claimRunDir(join(resolve(outRoot), "runs"), `${slug}-${runId()}`), slug };
 }
 
 export function emptyTenderManifest(label: string, query: Record<string, unknown>): TenderManifest {

@@ -14,9 +14,9 @@
 // looks wrong six weeks later, the question is always "what did the upstream
 // actually say", and re-running the sweep answers a different question because
 // the upstreams have moved.
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { isNoWrite, readJsonSafe, readManifest, runId, slugify, writeArtifact, writeManifest } from "./engine.js";
+import { claimRunDir, readJsonSafe, readManifest, runId, slugify, writeArtifact, writeManifest } from "./engine.js";
 import { connectorById } from "./registry/index.js";
 import { shortLabel } from "./util.js";
 import type { LaneCoverage, Place, RunManifest } from "./types.js";
@@ -43,33 +43,7 @@ export function newRun(outRoot: string, label: string): RunPaths {
   const slug = slugify(shortLabel(label)) || "run";
   const id = runId();
   const root = resolve(outRoot);
-  return { root, dir: claimRunDir(root, `${slug}-${id}`), slug, id };
-}
-
-/**
- * A run directory nobody else has: `<root>/runs/<name>`, or `<name>-2`, `-3`….
- *
- * A name is a label and the second it was made in, so two runs over the same
- * place within one second had the same one, and the later replaced the records
- * of the earlier. Creating the folder is the claim: `mkdir` fails when it exists,
- * for two processes started together too.
- */
-export function claimRunDir(root: string, name: string): string {
-  const runs = join(root, "runs");
-  // `--stdout` promises to write nothing. Every artifact already honours it
-  // through the engine's writeArtifact, and an empty runs/<slug>-<id>/ left
-  // behind by this mkdir was the one thing on disk that did not.
-  if (isNoWrite()) return join(runs, name);
-  mkdirSync(runs, { recursive: true });
-  for (let n = 1; ; n++) {
-    const dir = join(runs, n === 1 ? name : `${name}-${n}`);
-    try {
-      mkdirSync(dir);
-      return dir;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
-  }
+  return { root, dir: claimRunDir(join(root, "runs"), `${slug}-${id}`), slug, id };
 }
 
 /**
