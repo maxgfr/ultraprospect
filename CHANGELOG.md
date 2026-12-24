@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.20.7](https://github.com/maxgfr/ultraprospect/compare/v3.20.6...v3.20.7) (2026-12-24)
+
+
+### Bug Fixes
+
+* **tenders:** keep a notice open until the deadline of its last lot ([8b4d073](https://github.com/maxgfr/ultraprospect/commit/8b4d073cc66bb47774c615862f8a74d5aa59ed83))
+
 ## [3.20.6](https://github.com/maxgfr/ultraprospect/compare/v3.20.5...v3.20.6) (2026-12-24)
 
 
