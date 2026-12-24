@@ -522,4 +522,11 @@ describe("the Companies House export, as it is really written", () => {
     expect(row({ CompanyStatus: "Active" }).status).toBe("active");
     expect(row({ CompanyStatus: "Liquidation" }).status).toBe("ceased");
   });
+
+  it("turns the day-first dates of the file into ISO dates", () => {
+    const rec = row({ IncorporationDate: "11/09/2012", DissolutionDate: "03/02/2020" });
+    expect(rec.dateCreated).toBe("2012-09-11");
+    expect(rec.dateClosed).toBe("2020-02-03");
+    expect(row({}).dateCreated).toBeUndefined();
+  });
 });

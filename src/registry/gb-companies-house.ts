@@ -244,6 +244,12 @@ function sicOf(text: string | undefined): { code?: string; section?: string; adm
   return sectionOfSic(text?.trim().match(/^(\d{4,5})/)?.[1]);
 }
 
+/** "11/09/2012" in the export; ISO everywhere in this tool, the live API included. */
+function isoDate(raw: string | undefined): string | undefined {
+  const day = raw?.trim();
+  return day?.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1") || undefined;
+}
+
 /** Companies House writes "Active", "Dissolved", "Liquidation"… in the CSV. */
 function statusOf(raw: string | undefined): "active" | "ceased" | "unknown" {
   const s = raw?.trim().toLowerCase();
@@ -303,8 +309,8 @@ export const companiesHouseSnapshot: SnapshotSource = {
       activityScheme: "nace",
       legalForm: row.CompanyCategory?.trim() || undefined,
       status: statusOf(row.CompanyStatus),
-      dateCreated: row.IncorporationDate?.trim() || undefined,
-      dateClosed: row.DissolutionDate?.trim() || undefined,
+      dateCreated: isoDate(row.IncorporationDate),
+      dateClosed: isoDate(row.DissolutionDate),
       sourceUrl: `https://find-and-update.company-information.service.gov.uk/company/${number}`,
       national: {
         companyNumber: number.toUpperCase(),

@@ -18667,6 +18667,10 @@ async function discoverCompanySnapshots() {
 function sicOf(text3) {
   return sectionOfSic(text3?.trim().match(/^(\d{4,5})/)?.[1]);
 }
+function isoDate(raw) {
+  const day = raw?.trim();
+  return day?.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1") || void 0;
+}
 function statusOf4(raw) {
   const s = raw?.trim().toLowerCase();
   if (!s) return "unknown";
@@ -18714,8 +18718,8 @@ var companiesHouseSnapshot = {
       activityScheme: "nace",
       legalForm: row2.CompanyCategory?.trim() || void 0,
       status: statusOf4(row2.CompanyStatus),
-      dateCreated: row2.IncorporationDate?.trim() || void 0,
-      dateClosed: row2.DissolutionDate?.trim() || void 0,
+      dateCreated: isoDate(row2.IncorporationDate),
+      dateClosed: isoDate(row2.DissolutionDate),
       sourceUrl: `https://find-and-update.company-information.service.gov.uk/company/${number}`,
       national: {
         companyNumber: number.toUpperCase(),
