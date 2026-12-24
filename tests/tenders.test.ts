@@ -16,6 +16,7 @@ import { tenderConnectorsFor, TENDER_CONNECTORS } from "../src/tenders/index.js"
 import { packageToTenders, releaseToTender } from "../src/tenders/ocds.js";
 import { cfUrl } from "../src/tenders/ocds-sources.js";
 import { profileCitations, profileMarkdown, validateProfile } from "../src/tenders/profile.js";
+import { tendersHtml } from "../src/tenders/report.js";
 import { emptyTenderManifest } from "../src/tenders/run.js";
 import type { Tender, TenderQuery } from "../src/tenders/types.js";
 import { cpvPrefix, deadlinePassed, durationMonths, keepByQuery, readEforms, sinceToDate } from "../src/tenders/util.js";
@@ -769,5 +770,20 @@ describe("the bid gate", () => {
     expect(md).toContain("**Submission deadline: 2026-12-01T12:00:00+01:00**");
     expect(md).toContain("[R1] L: P");
     expect(md).toContain("Code de la commande publique");
+  });
+});
+
+describe("the tenders page", () => {
+  it("sorts the values as amounts", () => {
+    const html = tendersHtml([], emptyTenderManifest("t", {}));
+    const script = html.match(/<script>(.*)<\/script>/s)![1]!;
+    const row = (value: string) => ({ cells: [{ textContent: value }] });
+    const shown = [row("9000 EUR"), row("120000 EUR"), row("10000 EUR")];
+    let click = () => {};
+    const header = { dataset: {} as Record<string, string>, addEventListener: (_: string, f: () => void) => (click = f) };
+    const body = { rows: [...shown], appendChild: (r: (typeof shown)[number]) => shown.push(...shown.splice(shown.indexOf(r), 1)) };
+    new Function("document", script)({ querySelectorAll: () => [header], querySelector: () => body });
+    click();
+    expect(shown.map((r) => r.cells[0]!.textContent)).toEqual(["9000 EUR", "10000 EUR", "120000 EUR"]);
   });
 });

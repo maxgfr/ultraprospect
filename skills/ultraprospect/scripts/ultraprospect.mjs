@@ -29781,7 +29781,7 @@ ${m.truncated ? `<p class="warn"><strong>This run is truncated.</strong> At leas
 ${rows}
 </tbody></table>
 <p><small>${m.licences.map(esc2).join(" \xB7 ")}</small></p>
-<script>document.querySelectorAll("th").forEach((th,i)=>th.addEventListener("click",()=>{const b=document.querySelector("tbody");const r=[...b.rows];const d=th.dataset.d=th.dataset.d==="1"?"-1":"1";r.sort((x,y)=>x.cells[i].textContent.localeCompare(y.cells[i].textContent)*d);r.forEach(x=>b.appendChild(x))}))</script>
+<script>document.querySelectorAll("th").forEach((th,i)=>th.addEventListener("click",()=>{const b=document.querySelector("tbody");const r=[...b.rows];const d=th.dataset.d=th.dataset.d==="1"?"-1":"1";r.sort((x,y)=>x.cells[i].textContent.localeCompare(y.cells[i].textContent,undefined,{numeric:true})*d);r.forEach(x=>b.appendChild(x))}))</script>
 </body></html>
 `;
 }
