@@ -351,6 +351,10 @@ export async function runConfirm(runDir: string, places: Place[], opts: ConfirmO
     );
   }
   const usedConnectors = new Set<string>();
+  // What a record may bring into this run. An undecided one is held too: it
+  // travels in MATCH.todo.json, and a verdict attaches it as it stands there.
+  const noPeople = runBindsNoPeople(runDir);
+  const kept = (rec: RegistryRecord): RegistryRecord => (noPeople ? withoutOfficers(rec) : rec);
   let idsFound = 0;
   let done = 0;
 
@@ -534,11 +538,11 @@ export async function runConfirm(runDir: string, places: Place[], opts: ConfirmO
           note(
             `confirm: ${place.name} resembles "${best.rec.legalName ?? best.rec.names[0]}" by name, but ${best.rec.connectorId} files it at ${filedAt} — not attached, left in MATCH.todo.json`,
           );
-          outcome.undecided.push(toCandidate(place, best.rec, best.score, best.matchedName));
+          outcome.undecided.push(toCandidate(place, kept(best.rec), best.score, best.matchedName));
         } else if (best.score >= MERGE_HIGH) {
           attached = { rec: best.rec, how: "name-lookup" };
         } else if (best.score >= MERGE_LOW) {
-          outcome.undecided.push(toCandidate(place, best.rec, best.score, best.matchedName));
+          outcome.undecided.push(toCandidate(place, kept(best.rec), best.score, best.matchedName));
         }
       }
     }
@@ -549,7 +553,7 @@ export async function runConfirm(runDir: string, places: Place[], opts: ConfirmO
       // is attached, which is also the copy `registry.json` receives: stripping
       // at scan and attaching them here is how the names came back into a run
       // that reported holding organisation data only.
-      if (runBindsNoPeople(runDir)) attached.rec = withoutOfficers(attached.rec);
+      attached.rec = kept(attached.rec);
       place.registry = attached.rec;
       place.registryEvidence = { mode: "confirm", how: attached.how, from: attached.from, legalId: attached.legalId };
       place.sources = [...new Set([...place.sources, "registry" as const])];

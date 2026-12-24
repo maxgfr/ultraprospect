@@ -24305,6 +24305,8 @@ async function runConfirm(runDir, places, opts = {}) {
     );
   }
   const usedConnectors = /* @__PURE__ */ new Set();
+  const noPeople = runBindsNoPeople(runDir);
+  const kept = (rec) => noPeople ? withoutOfficers(rec) : rec;
   let idsFound = 0;
   let done = 0;
   const verified = /* @__PURE__ */ new Map();
@@ -24416,16 +24418,16 @@ async function runConfirm(runDir, places, opts = {}) {
           note(
             `confirm: ${place.name} resembles "${best.rec.legalName ?? best.rec.names[0]}" by name, but ${best.rec.connectorId} files it at ${filedAt} \u2014 not attached, left in MATCH.todo.json`
           );
-          outcome.undecided.push(toCandidate3(place, best.rec, best.score, best.matchedName));
+          outcome.undecided.push(toCandidate3(place, kept(best.rec), best.score, best.matchedName));
         } else if (best.score >= MERGE_HIGH) {
           attached = { rec: best.rec, how: "name-lookup" };
         } else if (best.score >= MERGE_LOW) {
-          outcome.undecided.push(toCandidate3(place, best.rec, best.score, best.matchedName));
+          outcome.undecided.push(toCandidate3(place, kept(best.rec), best.score, best.matchedName));
         }
       }
     }
     if (attached) {
-      if (runBindsNoPeople(runDir)) attached.rec = withoutOfficers(attached.rec);
+      attached.rec = kept(attached.rec);
       place.registry = attached.rec;
       place.registryEvidence = { mode: "confirm", how: attached.how, from: attached.from, legalId: attached.legalId };
       place.sources = [.../* @__PURE__ */ new Set([...place.sources, "registry"])];

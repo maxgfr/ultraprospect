@@ -173,6 +173,14 @@ describe("confirm attaches a record without its officers, on a run scanned with 
     expect(outcome.records[0]!.officers).toEqual([]);
   });
 
+  it("leaves them off a record it could not decide on, which a verdict may attach", async () => {
+    confirmWith = [{ ...connector(), lookup: async () => [{ ...record(), address: { commune: "Hamburg" } }] }];
+    const place = bakery({ website: undefined, address: { commune: "Berlin" } });
+    const outcome = await runConfirm(runDir(true, [place]), [place], { countryCode: "de" });
+    expect(outcome.undecided).toHaveLength(1);
+    expect(outcome.undecided[0]!.record!.officers).toEqual([]);
+  });
+
   it("keeps them on a run that never asked for --no-people", async () => {
     confirmWith = [connector()];
     const place = bakery({ website: undefined });
