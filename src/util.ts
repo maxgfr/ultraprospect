@@ -15,9 +15,30 @@ export function haversineM(aLat: number, aLon: number, bLat: number, bLon: numbe
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
+// Letters Unicode does not decompose: "Cœur" is filed as "COEUR" by a register,
+// and "Groß" as "GROSS".
+const WHOLE_LETTERS: Record<string, string> = {
+  œ: "oe",
+  æ: "ae",
+  ß: "ss",
+  ø: "o",
+  ł: "l",
+  đ: "d",
+  ı: "i",
+  Œ: "OE",
+  Æ: "AE",
+  ẞ: "SS",
+  Ø: "O",
+  Ł: "L",
+  Đ: "D",
+};
+
 /** Strip diacritics so "Boulangerie Rêve" and "BOULANGERIE REVE" compare equal. */
 export function foldAccents(s: string): string {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[œæßøłđıŒÆẞØŁĐ]/g, (c) => WHOLE_LETTERS[c]!);
 }
 
 // Legal forms and their punctuation carry no identifying signal — every third

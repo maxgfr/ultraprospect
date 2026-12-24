@@ -240,3 +240,13 @@ describe("isGenericTradeName", () => {
     expect(isGenericTradeName("")).toBe(false);
   });
 });
+
+describe("letters that no accent explains", () => {
+  it("reads a shopfront and the capitals of a register as one name", () => {
+    expect(normalizeName("Le Sacré Cœur")).toBe(normalizeName("LE SACRE COEUR"));
+    expect(normalizeName("Bäckerei Groß")).toBe(normalizeName("BACKEREI GROSS"));
+    expect(normalizeName("Smørrebrød Æble")).toBe("smorrebrod aeble");
+    expect(normalizeName("Piekarnia Złoty Kłos")).toBe("piekarnia zloty klos");
+    expect(nameSimilarity("Au Bœuf", "AU BOEUF")).toBe(1);
+  });
+});

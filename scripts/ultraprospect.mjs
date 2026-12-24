@@ -16356,8 +16356,23 @@ function haversineM(aLat, aLon, bLat, bLon) {
   const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
 }
+var WHOLE_LETTERS = {
+  \u0153: "oe",
+  \u00E6: "ae",
+  \u00DF: "ss",
+  \u00F8: "o",
+  \u0142: "l",
+  \u0111: "d",
+  \u0131: "i",
+  \u0152: "OE",
+  \u00C6: "AE",
+  "\u1E9E": "SS",
+  \u00D8: "O",
+  \u0141: "L",
+  \u0110: "D"
+};
 function foldAccents(s) {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[œæßøłđıŒÆẞØŁĐ]/g, (c) => WHOLE_LETTERS[c]);
 }
 var LEGAL_FORMS = /\b(?:sarl|sas|sasu|eurl|sa|sci|scp|scm|selarl|snc|gie|eirl|earl|scop|scic|asso(?:ciation)?|societe|ste|ets|etablissements?|entreprise|cie|compagnie|groupe|holding|france|international|gmbh|ltd|llc|inc|bv|nv|spa|srl|plc|ag)\b/g;
 function normalizeName(raw) {
