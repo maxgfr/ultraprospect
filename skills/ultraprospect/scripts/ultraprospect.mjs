@@ -28896,8 +28896,16 @@ async function engineSearchWeb(todo, onNote) {
 }
 var fold = (s) => foldAccents(s.toLowerCase());
 function readLabelledDeadline(text3, labels, order = "dmy") {
-  const t = text3.replace(/\s+/g, " ");
-  const ft = fold(t);
+  const t = text3.replace(/\s+/g, " ").normalize("NFC");
+  let ft = "";
+  const source2 = [];
+  let i = 0;
+  for (const c of t) {
+    const f = fold(c);
+    for (let k = 0; k < f.length; k++) source2.push(i);
+    ft += f;
+    i += c.length;
+  }
   for (const label of [...labels, ...DEFAULT_MARKET.deadlineLabels]) {
     let from = 0;
     const fl = fold(label);
@@ -28905,7 +28913,9 @@ function readLabelledDeadline(text3, labels, order = "dmy") {
       const at = ft.indexOf(fl, from);
       if (at < 0) break;
       from = at + fl.length;
-      const window = t.slice(at + label.length, at + label.length + 80);
+      const start = source2[at];
+      const end = source2[from] ?? t.length;
+      const window = t.slice(end, end + 80);
       const iso3 = window.match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
       const numeric = window.match(/(\d{1,2})[./](\d{1,2})[./](\d{4})(?:\D{1,8}(\d{1,2})[:h](\d{2}))?/);
       let day;
@@ -28919,7 +28929,7 @@ function readLabelledDeadline(text3, labels, order = "dmy") {
         time = { h: numeric[4], mi: numeric[5] };
       }
       if (!day) continue;
-      return { deadline: time.h ? `${day}T${time.h.padStart(2, "0")}:${time.mi}` : day, evidence: t.slice(at, at + label.length + 40).trim() };
+      return { deadline: time.h ? `${day}T${time.h.padStart(2, "0")}:${time.mi}` : day, evidence: t.slice(start, end + 40).trim() };
     }
   }
   return {};

@@ -636,6 +636,13 @@ describe("profile", () => {
 });
 
 describe("web lane", () => {
+  it("finds the date after its label however the page writes its letters", () => {
+    for (const before of ["é ".normalize("NFD").repeat(100), "Straße ".repeat(100)]) {
+      const got = readLabelledDeadline(`${before} Date limite : 23/11/2026`, ["date limite"]);
+      expect(got).toEqual({ deadline: "2026-11-23", evidence: "Date limite : 23/11/2026" });
+    }
+  });
+
   it("writes queries in the market's language, with its portals", () => {
     const todo = buildWebTodo(["it"], (lang) => (lang === "it" ? ["sviluppo software"] : []), 6, NOW);
     expect(todo.items[0]!.lang).toBe("it-IT");

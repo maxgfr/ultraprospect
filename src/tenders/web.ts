@@ -294,8 +294,18 @@ const fold = (s: string) => foldAccents(s.toLowerCase());
  * is: an absent deadline sends the reader to the notice, a wrong one does not.
  */
 export function readLabelledDeadline(text: string, labels: readonly string[], order: DateOrder = "dmy"): { deadline?: string; evidence?: string } {
-  const t = text.replace(/\s+/g, " ");
-  const ft = fold(t);
+  const t = text.replace(/\s+/g, " ").normalize("NFC");
+  // Folding changes lengths ("ß" is two letters, a decomposed accent none), so
+  // where each folded letter comes from is kept: the date is read off the page.
+  let ft = "";
+  const source: number[] = [];
+  let i = 0;
+  for (const c of t) {
+    const f = fold(c);
+    for (let k = 0; k < f.length; k++) source.push(i);
+    ft += f;
+    i += c.length;
+  }
   for (const label of [...labels, ...DEFAULT_MARKET.deadlineLabels]) {
     let from = 0;
     const fl = fold(label);
@@ -303,7 +313,9 @@ export function readLabelledDeadline(text: string, labels: readonly string[], or
       const at = ft.indexOf(fl, from);
       if (at < 0) break;
       from = at + fl.length;
-      const window = t.slice(at + label.length, at + label.length + 80);
+      const start = source[at]!;
+      const end = source[from] ?? t.length;
+      const window = t.slice(end, end + 80);
       const iso = window.match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
       const numeric = window.match(/(\d{1,2})[./](\d{1,2})[./](\d{4})(?:\D{1,8}(\d{1,2})[:h](\d{2}))?/);
       let day: string | undefined;
@@ -317,7 +329,7 @@ export function readLabelledDeadline(text: string, labels: readonly string[], or
         time = { h: numeric[4], mi: numeric[5] };
       }
       if (!day) continue;
-      return { deadline: time.h ? `${day}T${time.h.padStart(2, "0")}:${time.mi}` : day, evidence: t.slice(at, at + label.length + 40).trim() };
+      return { deadline: time.h ? `${day}T${time.h.padStart(2, "0")}:${time.mi}` : day, evidence: t.slice(start, end + 40).trim() };
     }
   }
   return {};
