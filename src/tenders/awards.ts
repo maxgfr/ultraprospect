@@ -19,7 +19,7 @@
 import { mdInline as md, mdLink } from "../markdown.js";
 import { nameSimilarity, normalizeName } from "../util.js";
 import type { Tender, TenderAward } from "./types.js";
-import { dayOf } from "./util.js";
+import { dayOf, shiftMonths } from "./util.js";
 
 export const FORECAST_LABEL = "estimated from the notice's duration";
 
@@ -46,10 +46,9 @@ export interface AwardRow {
 }
 
 function addMonths(day: string, months: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  const whole = Math.trunc(months);
-  d.setUTCMonth(d.getUTCMonth() + whole);
-  return d.toISOString().slice(0, 10);
+  return shiftMonths(new Date(`${day}T00:00:00Z`), Math.trunc(months))
+    .toISOString()
+    .slice(0, 10);
 }
 
 export function endOf(a: TenderAward): { endsAt?: string; basis?: string } {

@@ -504,6 +504,15 @@ describe("awards", () => {
   });
 });
 
+describe("months counted from the end of a month", () => {
+  it("stays in the month asked for when that month is shorter", () => {
+    expect(sinceToDate("1m", new Date("2026-03-31T10:00:00Z"))).toBe("2026-02-28");
+    expect(sinceToDate("1y", new Date("2028-02-29T10:00:00Z"))).toBe("2027-02-28");
+    const a = tender({ id: "n", kind: "award", status: "awarded", awards: [{ supplier: { name: "Acme" }, date: "2026-08-31", durationMonths: 6 }] });
+    expect(analyseAwards([a], { now: NOW }).rows[0]!.endsAt).toBe("2027-02-28");
+  });
+});
+
 describe("awards in more than one currency", () => {
   const award = (id: string, amount: number | undefined, currency: string): Tender =>
     tender({

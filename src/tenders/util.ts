@@ -118,6 +118,21 @@ export function cpvFull(prefix: string): string {
 }
 
 /**
+ * Move a UTC date by whole months, staying in the month asked for: 31 January
+ * plus one month is the last day of February. `setUTCMonth` alone overflows
+ * into March.
+ */
+export function shiftMonths(d: Date, months: number): Date {
+  const day = d.getUTCDate();
+  const out = new Date(d.getTime());
+  out.setUTCDate(1);
+  out.setUTCMonth(out.getUTCMonth() + months);
+  const last = new Date(Date.UTC(out.getUTCFullYear(), out.getUTCMonth() + 1, 0)).getUTCDate();
+  out.setUTCDate(Math.min(day, last));
+  return out;
+}
+
+/**
  * Parse `--since`: "30d", "6m", "3y", "2w", or an ISO date. Returns an ISO date
  * (YYYY-MM-DD). Undefined when it cannot be read — callers refuse, never guess.
  */
@@ -137,11 +152,11 @@ export function sinceToDate(raw: string | undefined, now = new Date()): string |
       d.setUTCDate(d.getUTCDate() - 7 * n);
       break;
     case "m":
-      d.setUTCMonth(d.getUTCMonth() - n);
-      break;
+      return shiftMonths(d, -n).toISOString().slice(0, 10);
     case "y":
-      d.setUTCFullYear(d.getUTCFullYear() - n);
-      break;
+      return shiftMonths(d, -12 * n)
+        .toISOString()
+        .slice(0, 10);
   }
   return d.toISOString().slice(0, 10);
 }

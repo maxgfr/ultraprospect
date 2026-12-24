@@ -20375,6 +20375,15 @@ function matchesCpv(codes, prefixes) {
 function cpvFull(prefix) {
   return cpvPrefix(prefix).padEnd(8, "0").slice(0, 8);
 }
+function shiftMonths(d, months) {
+  const day = d.getUTCDate();
+  const out2 = new Date(d.getTime());
+  out2.setUTCDate(1);
+  out2.setUTCMonth(out2.getUTCMonth() + months);
+  const last = new Date(Date.UTC(out2.getUTCFullYear(), out2.getUTCMonth() + 1, 0)).getUTCDate();
+  out2.setUTCDate(Math.min(day, last));
+  return out2;
+}
 function sinceToDate(raw, now = /* @__PURE__ */ new Date()) {
   if (!raw) return void 0;
   const iso3 = raw.match(/^\d{4}-\d{2}-\d{2}$/);
@@ -20391,11 +20400,9 @@ function sinceToDate(raw, now = /* @__PURE__ */ new Date()) {
       d.setUTCDate(d.getUTCDate() - 7 * n);
       break;
     case "m":
-      d.setUTCMonth(d.getUTCMonth() - n);
-      break;
+      return shiftMonths(d, -n).toISOString().slice(0, 10);
     case "y":
-      d.setUTCFullYear(d.getUTCFullYear() - n);
-      break;
+      return shiftMonths(d, -12 * n).toISOString().slice(0, 10);
   }
   return d.toISOString().slice(0, 10);
 }
@@ -28094,10 +28101,7 @@ import { join as join32 } from "path";
 // src/tenders/awards.ts
 var FORECAST_LABEL = "estimated from the notice's duration";
 function addMonths(day, months) {
-  const d = /* @__PURE__ */ new Date(`${day}T00:00:00Z`);
-  const whole = Math.trunc(months);
-  d.setUTCMonth(d.getUTCMonth() + whole);
-  return d.toISOString().slice(0, 10);
+  return shiftMonths(/* @__PURE__ */ new Date(`${day}T00:00:00Z`), Math.trunc(months)).toISOString().slice(0, 10);
 }
 function endOf(a) {
   if (a.endDate) return { endsAt: dayOf(a.endDate), basis: "the contract end date the notice publishes" };
