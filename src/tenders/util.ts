@@ -102,7 +102,8 @@ export function cpvDigits(code: unknown): string | undefined {
 
 /** A CPV prefix as the user typed it: "72", "722", "72000000" → digits only, trailing zeros trimmed past 2. */
 export function cpvPrefix(raw: string): string {
-  const d = raw.replace(/\D/g, "");
+  // A code copied from a notice carries its check digit: "72000000-5".
+  const d = raw.trim().replace(/-\d$/, "").replace(/\D/g, "");
   if (d.length <= 2) return d;
   return d.replace(/0+$/, "").padEnd(2, "0");
 }

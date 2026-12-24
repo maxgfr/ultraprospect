@@ -20364,7 +20364,7 @@ function cpvDigits(code) {
   return m?.[0];
 }
 function cpvPrefix(raw) {
-  const d = raw.replace(/\D/g, "");
+  const d = raw.trim().replace(/-\d$/, "").replace(/\D/g, "");
   if (d.length <= 2) return d;
   return d.replace(/0+$/, "").padEnd(2, "0");
 }

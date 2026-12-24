@@ -341,6 +341,14 @@ describe("filters", () => {
   });
 });
 
+describe("a CPV code with its check digit", () => {
+  it("finds what the same code finds without it", () => {
+    expect(cpvPrefix("72000000-5")).toBe("72");
+    expect(cpvPrefix("72220000-3")).toBe("7222");
+    expect(tedQuery(query({ cpv: ["72000000-5"] }))).toContain("classification-cpv IN (72000000)");
+  });
+});
+
 describe("coverage", () => {
   it("names a country seen only above the thresholds, and one no source serves", () => {
     const { gaps, connectors } = tenderConnectorsFor(["fr", "it", "jp"]);
