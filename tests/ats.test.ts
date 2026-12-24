@@ -420,3 +420,14 @@ describe("the age of a Greenhouse opening", () => {
     expect(jobs[0]!.postedAt).toBe("2025-01-10T00:00:00Z");
   });
 });
+
+describe("a Lever account on the European instance", () => {
+  it("is read there when the main instance does not know it", async () => {
+    payloads["api.eu.lever.co"] = [{ text: "Ingénieur", hostedUrl: "https://jobs.eu.lever.co/acme/1" }];
+    const jobs = await fetchBoard({ provider: "lever", token: "acme", sourceUrl: "s" });
+    expect(
+      jobs.map((j) => j.title),
+      "European instance",
+    ).toEqual(["Ingénieur"]);
+  });
+});

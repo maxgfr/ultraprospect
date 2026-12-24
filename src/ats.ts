@@ -180,7 +180,9 @@ export async function fetchBoard(board: AtsBoard): Promise<JobPosting[]> {
       }));
     }
     case "lever": {
-      const data = await getJson(`https://api.lever.co/v0/postings/${board.token}?mode=json`);
+      // An account lives on one of two instances, and the other answers 404.
+      const postings = `/v0/postings/${board.token}?mode=json`;
+      const data = (await getJson(`https://api.lever.co${postings}`)) ?? (await getJson(`https://api.eu.lever.co${postings}`));
       return (Array.isArray(data) ? data : []).map((j: any) => ({
         title: text(j.text) ?? "(untitled)",
         url: text(j.hostedUrl) ?? text(j.applyUrl),

@@ -24609,7 +24609,8 @@ async function fetchBoard(board) {
       }));
     }
     case "lever": {
-      const data = await getJson3(`https://api.lever.co/v0/postings/${board.token}?mode=json`);
+      const postings = `/v0/postings/${board.token}?mode=json`;
+      const data = await getJson3(`https://api.lever.co${postings}`) ?? await getJson3(`https://api.eu.lever.co${postings}`);
       return (Array.isArray(data) ? data : []).map((j) => ({
         title: text2(j.text) ?? "(untitled)",
         url: text2(j.hostedUrl) ?? text2(j.applyUrl),
