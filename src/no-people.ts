@@ -35,13 +35,13 @@ function namesOn(place: Place): string[] {
   );
   return [...place.contacts.people.map((p) => p.value), ...officers]
     .map((n) => n.trim())
-    .filter((n) => n.includes(" "))
+    .filter((n) => /\s/.test(n))
     .sort((a, b) => b.length - a.length);
 }
 
-/** `text` with every one of those names masked, whatever its case. */
+/** `text` with every one of those names masked, whatever its case and the white space inside it (a page often holds a nonbreaking one). */
 function maskNames(text: string | undefined, names: readonly string[]): string | undefined {
-  return names.reduce<string | undefined>((t, name) => t?.replace(new RegExp(escapeRegExp(name), "giu"), "[name removed]"), text);
+  return names.reduce<string | undefined>((t, name) => t?.replace(new RegExp(name.split(/\s+/).map(escapeRegExp).join("\\s+"), "giu"), "[name removed]"), text);
 }
 
 /** A copy of the place with no named individual on it: no officers, no people read off a page, no such name in the verdict. */

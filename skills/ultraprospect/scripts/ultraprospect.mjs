@@ -24060,10 +24060,10 @@ function namesOn(place) {
   const officers = (place.registry?.officers ?? []).flatMap(
     (o) => o.denomination ? [] : [`${o.prenoms ?? ""} ${o.nom ?? ""}`, `${o.nom ?? ""} ${o.prenoms ?? ""}`]
   );
-  return [...place.contacts.people.map((p) => p.value), ...officers].map((n) => n.trim()).filter((n) => n.includes(" ")).sort((a, b) => b.length - a.length);
+  return [...place.contacts.people.map((p) => p.value), ...officers].map((n) => n.trim()).filter((n) => /\s/.test(n)).sort((a, b) => b.length - a.length);
 }
 function maskNames(text3, names) {
-  return names.reduce((t, name) => t?.replace(new RegExp(escapeRegExp(name), "giu"), "[name removed]"), text3);
+  return names.reduce((t, name) => t?.replace(new RegExp(name.split(/\s+/).map(escapeRegExp).join("\\s+"), "giu"), "[name removed]"), text3);
 }
 function withoutPeople(place) {
   const names = namesOn(place);

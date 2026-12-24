@@ -225,3 +225,20 @@ describe("holdNoPeople", () => {
     expect(open[0]!.contacts.people).toHaveLength(1);
   });
 });
+
+describe("a name written into a verdict", () => {
+  it("is masked whatever separates its words, in the record or in the text", () => {
+    for (const [held, written] of [
+      ["Claire Durand", "Claire\u00a0Durand"],
+      ["Claire\u00a0Durand", "Claire Durand"],
+      ["Claire Durand", "Claire\n  Durand"],
+    ] as const) {
+      const place = bakery({
+        contacts: { emails: [], phones: [], socials: [], people: [{ value: held, from: "P1", lane: "web" }] },
+        score: { total: 10, parts: {}, fit: "strong", why: `Ask for ${written}.`, angle: `${written} runs it.` },
+      });
+      const files = buildAll([place], manifestFor(true)).files;
+      for (const file of files) expect(file.content, file.path).not.toContain("Durand");
+    }
+  });
+});
