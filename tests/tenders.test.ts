@@ -662,6 +662,11 @@ describe("watch", () => {
     expect(d.notReturned.map((t) => t.id)).toEqual(["eu-ted:103248-2026"]);
   });
 
+  it("does not announce the deadline of a call that was cancelled", () => {
+    const after = [tender({ id: "a", deadline: "2026-11-10" }), tender({ id: "b", deadline: "2026-11-10", status: "cancelled" })];
+    expect(diffTenderRuns([], after, { now: NOW }).closingSoon.map((t) => t.id)).toEqual(["a"]);
+  });
+
   it("follows a copy merged into another by a pair verdict", () => {
     const before = [tender({ id: "eu-ted:1", aliases: ["1"] })];
     const after = [tender({ id: "fr-boamp:9", aliases: ["9", "1", "eu-ted:1"], national: { alsoPublishedAs: ["eu-ted:1"] } })];

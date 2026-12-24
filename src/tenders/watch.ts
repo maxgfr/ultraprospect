@@ -49,7 +49,7 @@ export function diffTenderRuns(before: readonly Tender[], after: readonly Tender
       if (what.length) delta.changed.push({ before: prev, after: t, what });
     }
     const d = dayOf(t.deadline);
-    if (t.kind === "call" && d && d >= today && d <= soon) delta.closingSoon.push(t);
+    if (t.kind === "call" && t.status !== "cancelled" && t.status !== "closed" && d && d >= today && d <= soon) delta.closingSoon.push(t);
   }
   for (const t of before) if (!matched.has(t.id)) delta.notReturned.push(t);
   delta.closingSoon.sort((a, b) => String(a.deadline).localeCompare(String(b.deadline)));
