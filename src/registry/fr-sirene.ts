@@ -838,7 +838,7 @@ export const frSirene: RegistryConnector = {
       reasons.push("swept the bounding box of the place, not its administrative boundary — the geocoder gave no commune code for it");
     }
     const reason = [result.coverage.reason, ...reasons].filter(Boolean).join("; ") || undefined;
-    return { records, notes, coverage: { ...result.coverage, returned: records.length, truncated, reason } };
+    return { ...result, records, notes, coverage: { ...result.coverage, returned: records.length, truncated, reason } };
   },
 
   async lookup(query: LookupQuery): Promise<RegistryRecord[]> {

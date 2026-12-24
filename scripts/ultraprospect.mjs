@@ -17141,7 +17141,7 @@ var frSirene = {
       reasons.push("swept the bounding box of the place, not its administrative boundary \u2014 the geocoder gave no commune code for it");
     }
     const reason = [result.coverage.reason, ...reasons].filter(Boolean).join("; ") || void 0;
-    return { records, notes, coverage: { ...result.coverage, returned: records.length, truncated, reason } };
+    return { ...result, records, notes, coverage: { ...result.coverage, returned: records.length, truncated, reason } };
   },
   async lookup(query) {
     const name = query.names.find((n) => n?.trim());

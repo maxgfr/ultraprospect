@@ -12,6 +12,8 @@ import type { GeoTarget } from "../src/types.js";
 const calls: URL[] = [];
 /** The establishments the fake register holds, as [siret, lat, lon]. */
 let establishments: [string, number, number][] = [];
+/** The sirets among them of a natural person who opposed its publication. */
+const opposed = new Set<string>();
 
 vi.mock("../src/engine.js", () => ({
   awaitHostSlot: async () => 0,
@@ -29,8 +31,16 @@ vi.mock("../src/engine.js", () => ({
         ? establishments.map(([siret, lat, lon]) => ({
             siren: siret.slice(0, 9),
             nom_complet: `COMPANY ${siret}`,
+            nature_juridique: opposed.has(siret) ? "1000" : "5710",
             matching_etablissements: [
-              { siret, adresse: "1 RUE DE LA PAIX 75002 PARIS", latitude: String(lat), longitude: String(lon), etat_administratif: "A" },
+              {
+                siret,
+                statut_diffusion_etablissement: opposed.has(siret) ? "P" : "O",
+                adresse: "1 RUE DE LA PAIX 75002 PARIS",
+                latitude: String(lat),
+                longitude: String(lon),
+                etat_administratif: "A",
+              },
             ],
           }))
         : [];
@@ -60,6 +70,7 @@ const sweep = (target: GeoTarget) => frSirene.sweep!(target, {}, {});
 beforeEach(() => {
   calls.length = 0;
   establishments = [];
+  opposed.clear();
 });
 
 describe("a box is swept as the disc that covers it, then trimmed back to the box", () => {
@@ -95,6 +106,18 @@ describe("a box is swept as the disc that covers it, then trimmed back to the bo
     expect(result.coverage.truncated).toBe(false);
     expect(result.notes.some((n) => n.includes("2 establishments") && n.includes("outside the box"))).toBe(true);
     expect(notes.some((n) => n.includes("outside the box"))).toBe(true);
+  });
+
+  it("hands over which establishments were withheld from publication, as a commune sweep does", async () => {
+    // Their identifiers are what lets a scan leave out the shop a mapper tagged
+    // with one: without them the person who opposed came back through OSM.
+    establishments = [["11111111100011", 48.85, 2.35]];
+    opposed.add("11111111100011");
+    for (const over of [{}, { codeCommune: "94080" }]) {
+      const result = await sweep(boxTarget(BOX, over));
+      expect(result.records).toEqual([]);
+      expect(result.withheld).toEqual(["11111111100011"]);
+    }
   });
 
   it("marks the lane truncated, with the reason, when the box is wider than the API's 50 km", async () => {
