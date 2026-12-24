@@ -24497,7 +24497,10 @@ function mergeRegistryRecords(runDir, fresh) {
 
 // src/ats.ts
 var BOARD_PATTERNS = [
-  { provider: "greenhouse", re: /(?:boards|job-boards|boards-api)\.greenhouse\.io\/(?:embed\/job_board\?for=)?([a-z0-9_-]+)/gi },
+  {
+    provider: "greenhouse",
+    re: /(?:boards|job-boards|boards-api)\.greenhouse\.io\/(?:embed\/job_board(?:\/js)?\?(?:[^"\'\s<>]*&(?:amp;)?)?for=)?([a-z0-9_-]+)/gi
+  },
   { provider: "lever", re: /jobs\.(?:eu\.)?lever\.co\/([a-z0-9_-]+)/gi },
   { provider: "ashby", re: /jobs\.ashbyhq\.com\/([a-z0-9_.-]+)/gi },
   { provider: "recruitee", re: /https?:\/\/([a-z0-9-]+)\.recruitee\.com/gi },

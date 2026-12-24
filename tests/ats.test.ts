@@ -401,3 +401,14 @@ describe("detectBoards", () => {
     expect(detectBoards(html, "s").map((b) => b.token)).not.toContain("www");
   });
 });
+
+describe("a Greenhouse board embedded in a page", () => {
+  it("is found in the script a site embeds", () => {
+    for (const src of [
+      "https://boards.greenhouse.io/embed/job_board/js?for=acme",
+      "https://boards.greenhouse.io/embed/job_board?validityToken=x&amp;for=acme",
+    ]) {
+      expect(detectBoards(`<script src="${src}"></script>`, "s")).toEqual([{ provider: "greenhouse", token: "acme", sourceUrl: "s" }]);
+    }
+  });
+});
