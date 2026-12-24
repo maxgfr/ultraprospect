@@ -44,7 +44,7 @@ async function walkPackages(firstUrl: string, q: TenderQuery, toTenders: (pkg: a
     if (!res.ok) return { tenders: out, truncated: true, reason: `${label} refused: ${res.error ?? `HTTP ${res.status}`}` };
     const page = toTenders(res.data);
     read += Array.isArray(res.data?.releases) ? res.data.releases.length : page.length;
-    for (const t of page) if (keepByQuery(t, q) && out.length < q.limit) out.push(t);
+    for (const t of page) if (keepByQuery(t, q)) out.push(t);
     const next: unknown = res.data?.links?.next;
     if (typeof next !== "string" || next === url || page.length === 0) {
       url = undefined;
@@ -52,12 +52,12 @@ async function walkPackages(firstUrl: string, q: TenderQuery, toTenders: (pkg: a
     }
     url = next;
   }
-  const truncated = Boolean(url);
-  return {
-    tenders: out,
-    truncated,
-    reason: truncated ? `${label}: stopped after reading ${read} release(s) (--limit ${q.limit}); more pages exist` : undefined,
-  };
+  const reason = url
+    ? `${label}: stopped after reading ${read} release(s) (--limit ${q.limit}); more pages exist`
+    : out.length > q.limit
+      ? `${label}: ${out.length} matched; kept --limit ${q.limit}`
+      : undefined;
+  return { tenders: out.slice(0, q.limit), truncated: Boolean(reason), reason };
 }
 
 const iso = (day: string | undefined, end = false) => (day ? `${day}T${end ? "23:59:59" : "00:00:00"}` : undefined);

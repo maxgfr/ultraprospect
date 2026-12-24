@@ -21312,7 +21312,7 @@ async function walkPackages(firstUrl, q, toTenders, label) {
     if (!res.ok) return { tenders: out2, truncated: true, reason: `${label} refused: ${res.error ?? `HTTP ${res.status}`}` };
     const page2 = toTenders(res.data);
     read2 += Array.isArray(res.data?.releases) ? res.data.releases.length : page2.length;
-    for (const t of page2) if (keepByQuery(t, q) && out2.length < q.limit) out2.push(t);
+    for (const t of page2) if (keepByQuery(t, q)) out2.push(t);
     const next = res.data?.links?.next;
     if (typeof next !== "string" || next === url || page2.length === 0) {
       url = void 0;
@@ -21320,12 +21320,8 @@ async function walkPackages(firstUrl, q, toTenders, label) {
     }
     url = next;
   }
-  const truncated = Boolean(url);
-  return {
-    tenders: out2,
-    truncated,
-    reason: truncated ? `${label}: stopped after reading ${read2} release(s) (--limit ${q.limit}); more pages exist` : void 0
-  };
+  const reason = url ? `${label}: stopped after reading ${read2} release(s) (--limit ${q.limit}); more pages exist` : out2.length > q.limit ? `${label}: ${out2.length} matched; kept --limit ${q.limit}` : void 0;
+  return { tenders: out2.slice(0, q.limit), truncated: Boolean(reason), reason };
 }
 var iso = (day, end = false) => day ? `${day}T${end ? "23:59:59" : "00:00:00"}` : void 0;
 var FTS = "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages";
@@ -21588,6 +21584,7 @@ var deOeffentlichevergabe = {
 
 // src/tenders/world-sources.ts
 import { Readable as Readable2 } from "stream";
+var pastLimit = (matched, limit) => matched > limit ? `${matched} matched; kept --limit ${limit}` : void 0;
 async function getJson2(url, headers) {
   await awaitHostSlot(url, 400);
   const res = await httpJson("GET", url, void 0, { timeoutMs: 45e3, retries: 1, userAgent: politeUa(), headers, maxBytes: 24 * 1024 * 1024 });
@@ -21764,8 +21761,8 @@ var usSam = {
       offset += rows.length;
       if (rows.length === 0 || total !== void 0 && offset >= total) break;
     }
-    const truncated = total !== void 0 && offset < total;
-    return { tenders: out2.slice(0, q.limit), total, truncated, reason: truncated ? `SAM.gov reports ${total}; read ${offset}` : void 0 };
+    const reason = total !== void 0 && offset < total ? `SAM.gov reports ${total}; read ${offset}` : pastLimit(out2.length, q.limit);
+    return { tenders: out2.slice(0, q.limit), total, truncated: Boolean(reason), reason };
   },
   async canary() {
     if (!process.env[SAM_KEY_ENV]) return [{ name: "SAM.gov (needs a key)", ok: true, inconclusive: true, detail: `set ${SAM_KEY_ENV} to probe` }];
@@ -21868,7 +21865,8 @@ var usUsaspending = {
       more = Boolean(data?.page_metadata?.hasNext);
       page2 += 1;
     }
-    return { tenders: out2.slice(0, q.limit), truncated: more, reason: more ? `more awards exist past page ${page2 - 1}` : void 0 };
+    const reason = more ? `more awards exist past page ${page2 - 1}` : pastLimit(out2.length, q.limit);
+    return { tenders: out2.slice(0, q.limit), truncated: Boolean(reason), reason };
   },
   async canary() {
     const r = await this.search({
@@ -21985,7 +21983,7 @@ var brPncp = {
         pages = Number(res.data?.totalPaginas) || 1;
         for (const r of res.data?.data ?? []) {
           const t = pncpCallToTender(r);
-          if (t && keepByQuery(t, { ...q, deadlineAfter: void 0 }) && out2.length < q.limit) out2.push(t);
+          if (t && keepByQuery(t, { ...q, deadlineAfter: void 0 })) out2.push(t);
         }
         page2 += 1;
       }
@@ -22009,7 +22007,7 @@ var brPncp = {
         pages = Number(res.data?.totalPaginas) || 1;
         for (const r of res.data?.data ?? []) {
           const t = pncpContractToTender(r);
-          if (t && keepByQuery(t, q) && out2.length < q.limit) out2.push(t);
+          if (t && keepByQuery(t, q)) out2.push(t);
         }
         page2 += 1;
       }
@@ -22018,7 +22016,11 @@ var brPncp = {
         reasons.push(`PNCP: ${pages} pages of contracts; read ${page2 - 1}`);
       }
     }
-    return { tenders: out2, truncated, reason: reasons.join("; ") || void 0 };
+    if (out2.length > q.limit) {
+      truncated = true;
+      reasons.push(`PNCP: ${pastLimit(out2.length, q.limit)}`);
+    }
+    return { tenders: out2.slice(0, q.limit), truncated, reason: reasons.join("; ") || void 0 };
   },
   async canary() {
     const res = await getJson2(`${PNCP}/contratacoes/proposta?dataFinal=${ymd(today())}&pagina=1&tamanhoPagina=10`);
@@ -22192,8 +22194,8 @@ var coSecop = {
     if (!res.ok) return { tenders: [], truncated: true, reason: `SECOP refused: ${res.error ?? `HTTP ${res.status}`}` };
     const rows = Array.isArray(res.data) ? res.data : [];
     const kept = rows.map(secopToTender).filter((t) => Boolean(t) && keepByQuery(t, q));
-    const truncated = rows.length >= Math.min(1e3, q.limit * 5);
-    return { tenders: kept.slice(0, q.limit), truncated, reason: truncated ? `SECOP answered a full page of ${rows.length}; more exist` : void 0 };
+    const reason = rows.length >= Math.min(1e3, q.limit * 5) ? `SECOP answered a full page of ${rows.length}; more exist` : pastLimit(kept.length, q.limit);
+    return { tenders: kept.slice(0, q.limit), truncated: Boolean(reason), reason };
   },
   async canary() {
     const res = await getJson2(`${SECOP}?$limit=3`);
@@ -22325,15 +22327,16 @@ var wwWorldBank = {
             older = true;
             continue;
           }
-          if (keepByQuery(t, { ...q, countries: [] }) && out2.length < q.limit) out2.push(t);
+          if (keepByQuery(t, { ...q, countries: [] })) out2.push(t);
         }
         if (rows.length === 0) break;
       }
       total += passTotal ?? 0;
       read2 += offset;
-      if (!older && passTotal !== void 0 && offset < passTotal) partial = true;
+      if (!older && (passTotal === void 0 || offset < passTotal)) partial = true;
     }
-    return { tenders: out2, total, truncated: partial, reason: partial ? `World Bank holds ${total} for this query; read ${read2}, newest first` : void 0 };
+    const reason = partial ? `World Bank holds ${total} for this query; read ${read2}, newest first` : pastLimit(out2.length, q.limit);
+    return { tenders: out2.slice(0, q.limit), total, truncated: Boolean(reason), reason };
   },
   async canary() {
     const res = await getJson2(`${WB}?format=json&rows=50`);

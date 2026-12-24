@@ -28,6 +28,9 @@ import { csvRecords } from "../snapshot.js";
 import type { Tender, TenderConnector } from "./types.js";
 import { dayFromDmy, dayOf, iso2, keepByQuery, money, natureOf, statusFromDeadline, plainText, today } from "./util.js";
 
+/** Why a lane is partial although its source was read to the end: more matched than `--limit` keeps. */
+const pastLimit = (matched: number, limit: number): string | undefined => (matched > limit ? `${matched} matched; kept --limit ${limit}` : undefined);
+
 async function getJson(url: string, headers?: Record<string, string>): Promise<{ ok: boolean; data?: any; error?: string; status?: number }> {
   await awaitHostSlot(url, 400);
   const res = await httpJson("GET", url, undefined, { timeoutMs: 45_000, retries: 1, userAgent: politeUa(), headers, maxBytes: 24 * 1024 * 1024 });
@@ -227,8 +230,8 @@ export const usSam: TenderConnector = {
       offset += rows.length;
       if (rows.length === 0 || (total !== undefined && offset >= total)) break;
     }
-    const truncated = total !== undefined && offset < total;
-    return { tenders: out.slice(0, q.limit), total, truncated, reason: truncated ? `SAM.gov reports ${total}; read ${offset}` : undefined };
+    const reason = total !== undefined && offset < total ? `SAM.gov reports ${total}; read ${offset}` : pastLimit(out.length, q.limit);
+    return { tenders: out.slice(0, q.limit), total, truncated: Boolean(reason), reason };
   },
   async canary() {
     if (!process.env[SAM_KEY_ENV]) return [{ name: "SAM.gov (needs a key)", ok: true, inconclusive: true, detail: `set ${SAM_KEY_ENV} to probe` }];
@@ -336,7 +339,8 @@ export const usUsaspending: TenderConnector = {
       more = Boolean(data?.page_metadata?.hasNext);
       page += 1;
     }
-    return { tenders: out.slice(0, q.limit), truncated: more, reason: more ? `more awards exist past page ${page - 1}` : undefined };
+    const reason = more ? `more awards exist past page ${page - 1}` : pastLimit(out.length, q.limit);
+    return { tenders: out.slice(0, q.limit), truncated: Boolean(reason), reason };
   },
   async canary() {
     const r = await this.search({
@@ -461,7 +465,7 @@ export const brPncp: TenderConnector = {
         pages = Number(res.data?.totalPaginas) || 1;
         for (const r of res.data?.data ?? []) {
           const t = pncpCallToTender(r);
-          if (t && keepByQuery(t, { ...q, deadlineAfter: undefined }) && out.length < q.limit) out.push(t);
+          if (t && keepByQuery(t, { ...q, deadlineAfter: undefined })) out.push(t);
         }
         page += 1;
       }
@@ -485,7 +489,7 @@ export const brPncp: TenderConnector = {
         pages = Number(res.data?.totalPaginas) || 1;
         for (const r of res.data?.data ?? []) {
           const t = pncpContractToTender(r);
-          if (t && keepByQuery(t, q) && out.length < q.limit) out.push(t);
+          if (t && keepByQuery(t, q)) out.push(t);
         }
         page += 1;
       }
@@ -494,7 +498,11 @@ export const brPncp: TenderConnector = {
         reasons.push(`PNCP: ${pages} pages of contracts; read ${page - 1}`);
       }
     }
-    return { tenders: out, truncated, reason: reasons.join("; ") || undefined };
+    if (out.length > q.limit) {
+      truncated = true;
+      reasons.push(`PNCP: ${pastLimit(out.length, q.limit)}`);
+    }
+    return { tenders: out.slice(0, q.limit), truncated, reason: reasons.join("; ") || undefined };
   },
   async canary() {
     const res = await getJson(`${PNCP}/contratacoes/proposta?dataFinal=${ymd(today())}&pagina=1&tamanhoPagina=10`);
@@ -693,8 +701,8 @@ export const coSecop: TenderConnector = {
     if (!res.ok) return { tenders: [], truncated: true, reason: `SECOP refused: ${res.error ?? `HTTP ${res.status}`}` };
     const rows: any[] = Array.isArray(res.data) ? res.data : [];
     const kept = rows.map(secopToTender).filter((t): t is Tender => Boolean(t) && keepByQuery(t as Tender, q));
-    const truncated = rows.length >= Math.min(1000, q.limit * 5);
-    return { tenders: kept.slice(0, q.limit), truncated, reason: truncated ? `SECOP answered a full page of ${rows.length}; more exist` : undefined };
+    const reason = rows.length >= Math.min(1000, q.limit * 5) ? `SECOP answered a full page of ${rows.length}; more exist` : pastLimit(kept.length, q.limit);
+    return { tenders: kept.slice(0, q.limit), truncated: Boolean(reason), reason };
   },
   async canary() {
     const res = await getJson(`${SECOP}?$limit=3`);
@@ -843,16 +851,18 @@ export const wwWorldBank: TenderConnector = {
             older = true;
             continue;
           }
-          if (keepByQuery(t, { ...q, countries: [] }) && out.length < q.limit) out.push(t);
+          if (keepByQuery(t, { ...q, countries: [] })) out.push(t);
         }
         if (rows.length === 0) break;
       }
       total += passTotal ?? 0;
       read += offset;
       // Notices remain unread only if the window was not exhausted by date.
-      if (!older && passTotal !== undefined && offset < passTotal) partial = true;
+      // A pass the limit left no room for was never asked at all.
+      if (!older && (passTotal === undefined || offset < passTotal)) partial = true;
     }
-    return { tenders: out, total, truncated: partial, reason: partial ? `World Bank holds ${total} for this query; read ${read}, newest first` : undefined };
+    const reason = partial ? `World Bank holds ${total} for this query; read ${read}, newest first` : pastLimit(out.length, q.limit);
+    return { tenders: out.slice(0, q.limit), total, truncated: Boolean(reason), reason };
   },
   async canary() {
     // Fifty, not three: about four notices in five are contract awards, which have
