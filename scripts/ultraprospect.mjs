@@ -22528,9 +22528,13 @@ function isPlausibleEmail(value) {
   if (/^(?:example|test|no-?reply|your|email|nom|prenom)@/i.test(value)) return false;
   return true;
 }
+function phoneSpellings(value) {
+  const strip = (s) => s.replace(/[\s.()-]/g, "");
+  return [.../* @__PURE__ */ new Set([strip(value.replace(/^(\s*\(?\+[\d\s.)-]*)\(0\)/, "$1")), strip(value)])];
+}
 function normalizePhoneValue(value) {
   if (!/^[+0-9().\s-]+$/.test(value)) return void 0;
-  const normalized = value.replace(/[\s.()-]/g, "");
+  const normalized = phoneSpellings(value)[0];
   return normalized.replace(/\D/g, "").length >= 8 ? normalized : void 0;
 }
 function extractPhones(html, pageId) {
@@ -26491,7 +26495,7 @@ function holdsWhole(kind, text3, value) {
   }
   if (kind === "phone") {
     const wanted = normalizeForSearch(value);
-    return (text3.match(/\+?\(?\+?\d(?:[^\S\n]|[\d.()-])*/g) ?? []).some((number) => normalizeForSearch(number) === wanted);
+    return (text3.match(/\+?\(?\+?\d(?:[^\S\n]|[\d.()-])*/g) ?? []).some((number) => phoneSpellings(number).includes(wanted));
   }
   if (kind === "person") {
     const letters = [...normalizeForSearch(value)].map(escapeRegExp).join(CONTACT_SEPARATOR);
@@ -26603,7 +26607,8 @@ function runCheck(input) {
         }
         const declared = poiContacts(poi);
         const values = item.kind === "email" ? declared.emails : item.kind === "phone" ? declared.phones : item.kind === "social" ? declared.socials : [];
-        if (!values.some((value) => value.value === item.value)) {
+        const typed = item.kind === "phone" && OSM_CONTACT_KEYS.phones.some((key) => (poi.tags[key] ?? "").split(";").some((raw) => phoneSpellings(raw).includes(item.value)));
+        if (!typed && !values.some((value) => value.value === item.value)) {
           err(
             "contact-not-on-page",
             `${place.id} \xB7 ${item.kind} ${item.value}`,
@@ -26629,7 +26634,7 @@ function runCheck(input) {
         );
         continue;
       }
-      if (!searchable(item.from, text3).includes(normalizeForSearch(item.value)) || !holdsWhole(item.kind, text3, item.value)) {
+      if (item.kind !== "phone" && !searchable(item.from, text3).includes(normalizeForSearch(item.value)) || !holdsWhole(item.kind, text3, item.value)) {
         err(
           "contact-not-on-page",
           `${place.id} \xB7 ${item.kind} ${item.value}`,

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCheck } from "../src/check.js";
+import { extractPhones } from "../src/signals.js";
 import type { Place, RunManifest } from "../src/types.js";
 import { rec } from "./factories.js";
 
@@ -145,6 +146,16 @@ describe("contacts", () => {
     const r = runCheck({ runDir, places: [p], manifest: manifest() });
     expect(r.errors).toEqual([]);
     expect(r.counts.contacts).toBe(2);
+  });
+
+  it("accepts a number whose page writes the inland zero in brackets, with or without that zero", () => {
+    const typed = "+33 (0)1 43 28 25 10";
+    writeFileSync(join(runDir, "pages", "osm_n1", "P1.md"), PAGE_BODY.replace("+33 1 43 28 25 10", typed));
+    expect(extractPhones(`<a href="tel:${typed}">x</a>`, "P1").map((x) => x.value)).toEqual(["+33143282510"]);
+    for (const value of ["+33143282510", "+330143282510"]) {
+      const p = place({ contacts: { emails: [], phones: [{ value, from: "P1", lane: "web" }], socials: [], people: [] } });
+      expect(runCheck({ runDir, places: [p], manifest: manifest() }).errors).toEqual([]);
+    }
   });
 
   it("REJECTS a plausible address built from a naming convention", () => {

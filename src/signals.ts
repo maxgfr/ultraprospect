@@ -141,10 +141,22 @@ function isPlausibleEmail(value: string): boolean {
   return true;
 }
 
+/**
+ * A phone number without its punctuation, as it is dialled, then as it is typed.
+ *
+ * "+33 (0)1 43 28 25 10" gives the zero to dial from inside the country and the
+ * prefix to dial from outside: the two together reach nobody. The second
+ * spelling, zero kept, is what earlier runs stored, so the gate still reads it.
+ */
+export function phoneSpellings(value: string): string[] {
+  const strip = (s: string) => s.replace(/[\s.()-]/g, "");
+  return [...new Set([strip(value.replace(/^(\s*\(?\+[\d\s.)-]*)\(0\)/, "$1")), strip(value)])];
+}
+
 /** Phone numbers, from `tel:` links only. */
 export function normalizePhoneValue(value: string): string | undefined {
   if (!/^[+0-9().\s-]+$/.test(value)) return undefined;
-  const normalized = value.replace(/[\s.()-]/g, "");
+  const normalized = phoneSpellings(value)[0]!;
   return normalized.replace(/\D/g, "").length >= 8 ? normalized : undefined;
 }
 

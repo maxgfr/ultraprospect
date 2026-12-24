@@ -26,9 +26,10 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { escapeRegExp, readJsonSafe } from "./engine.js";
 import { dossierPathFor } from "./dossier.js";
-import { poiContacts } from "./overpass.js";
+import { OSM_CONTACT_KEYS, poiContacts } from "./overpass.js";
 import { pageDirFor } from "./pages.js";
 import { connectorById } from "./registry/index.js";
+import { phoneSpellings } from "./signals.js";
 import type { OsmPoi, Place, RunManifest } from "./types.js";
 import { foldAccents } from "./util.js";
 
@@ -205,7 +206,7 @@ function holdsWhole(kind: string, text: string, value: string): boolean {
   }
   if (kind === "phone") {
     const wanted = normalizeForSearch(value);
-    return (text.match(/\+?\(?\+?\d(?:[^\S\n]|[\d.()-])*/g) ?? []).some((number) => normalizeForSearch(number) === wanted);
+    return (text.match(/\+?\(?\+?\d(?:[^\S\n]|[\d.()-])*/g) ?? []).some((number) => phoneSpellings(number).includes(wanted));
   }
   if (kind === "person") {
     const letters = [...normalizeForSearch(value)].map(escapeRegExp).join(CONTACT_SEPARATOR);
@@ -373,7 +374,11 @@ export function runCheck(input: CheckInput): CheckReport {
         }
         const declared = poiContacts(poi);
         const values = item.kind === "email" ? declared.emails : item.kind === "phone" ? declared.phones : item.kind === "social" ? declared.socials : [];
-        if (!values.some((value) => value.value === item.value)) {
+        // A run recorded before the zero of "+33 (0)1 …" was dropped still holds it.
+        const typed =
+          item.kind === "phone" &&
+          OSM_CONTACT_KEYS.phones.some((key) => (poi.tags[key] ?? "").split(";").some((raw) => phoneSpellings(raw).includes(item.value)));
+        if (!typed && !values.some((value) => value.value === item.value)) {
           err(
             "contact-not-on-page",
             `${place.id} · ${item.kind} ${item.value}`,
@@ -400,7 +405,8 @@ export function runCheck(input: CheckInput): CheckReport {
         );
         continue;
       }
-      if (!searchable(item.from, text).includes(normalizeForSearch(item.value)) || !holdsWhole(item.kind, text, item.value)) {
+      // A phone number is compared number by number only: the page may write a zero the value does not hold.
+      if ((item.kind !== "phone" && !searchable(item.from, text).includes(normalizeForSearch(item.value))) || !holdsWhole(item.kind, text, item.value)) {
         err(
           "contact-not-on-page",
           `${place.id} · ${item.kind} ${item.value}`,

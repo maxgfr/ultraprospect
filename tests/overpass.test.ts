@@ -164,7 +164,7 @@ describe("poiContacts", () => {
 
   it.each(OSM_CONTACT_KEYS.phones)("reads and normalises the %s tag like a fetched tel: link", (key) => {
     expect(poiContacts({ ...base, tags: { [key]: "+33 (0)1 43.28-30.07" } }).phones).toEqual([
-      { value: "+330143283007", from: "osm:n248494308", lane: "osm", note: `declared in OSM tag ${key}` },
+      { value: "+33143283007", from: "osm:n248494308", lane: "osm", note: `declared in OSM tag ${key}` },
     ]);
   });
 
