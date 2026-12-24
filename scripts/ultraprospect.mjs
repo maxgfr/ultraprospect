@@ -25720,20 +25720,18 @@ async function keylessHits(queries, locale, onEngineNote) {
 }
 function groupHits(places, hits) {
   const byPlace = /* @__PURE__ */ new Map();
-  const tagged = hits.filter((h) => h.placeId);
-  if (tagged.length) {
-    for (const h of tagged) {
-      const list3 = byPlace.get(h.placeId) ?? [];
-      list3.push(h);
-      byPlace.set(h.placeId, list3);
-    }
-    return byPlace;
+  for (const h of hits) {
+    if (!h.placeId) continue;
+    const list3 = byPlace.get(h.placeId) ?? [];
+    list3.push(h);
+    byPlace.set(h.placeId, list3);
   }
+  const untagged = hits.filter((h) => !h.placeId);
   for (const place of places) {
     const names = [place.osm?.name, ...namesOf2(place)].filter((n) => Boolean(n));
     const tokens = names.flatMap((n) => [...tokenSet(normalizeName(n))].filter((t) => t.length >= 4));
     if (tokens.length === 0) continue;
-    for (const h of hits) {
+    for (const h of untagged) {
       const words = new Set(
         foldAccents(`${h.title ?? ""} ${h.snippet ?? ""}`).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
       );

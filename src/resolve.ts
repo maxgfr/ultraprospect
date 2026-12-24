@@ -843,16 +843,14 @@ async function keylessHits(queries: readonly string[], locale: string | undefine
 /** Group the agent's pooled hits by place, matching on the query it answered. */
 export function groupHits(places: readonly Place[], hits: readonly WebHit[]): Map<string, WebHit[]> {
   const byPlace = new Map<string, WebHit[]>();
-  const tagged = hits.filter((h) => h.placeId);
-  if (tagged.length) {
-    for (const h of tagged) {
-      const list = byPlace.get(h.placeId!) ?? [];
-      list.push(h);
-      byPlace.set(h.placeId!, list);
-    }
-    return byPlace;
+  for (const h of hits) {
+    if (!h.placeId) continue;
+    const list = byPlace.get(h.placeId) ?? [];
+    list.push(h);
+    byPlace.set(h.placeId, list);
   }
-  // Untagged pool: attribute each hit to the place whose distinctive name tokens
+  const untagged = hits.filter((h) => !h.placeId);
+  // Untagged hits: attribute each hit to the place whose distinctive name tokens
   // appear in it. A hit that matches nothing is dropped rather than assigned to
   // the nearest guess.
   //
@@ -870,7 +868,7 @@ export function groupHits(places: readonly Place[], hits: readonly WebHit[]): Ma
     const names = [place.osm?.name, ...namesOf(place)].filter((n): n is string => Boolean(n));
     const tokens = names.flatMap((n) => [...tokenSet(normalizeName(n))].filter((t) => t.length >= 4));
     if (tokens.length === 0) continue;
-    for (const h of hits) {
+    for (const h of untagged) {
       const words = new Set(
         foldAccents(`${h.title ?? ""} ${h.snippet ?? ""}`)
           .toLowerCase()

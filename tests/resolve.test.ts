@@ -293,6 +293,17 @@ describe("groupHits", () => {
     expect(grouped.get("b")?.[0]?.url).toBe("https://naturalia.fr");
   });
 
+  it("attributes the untagged hits too when only part of a pool is tagged", () => {
+    const grouped = groupHits(
+      [a, b],
+      [
+        { url: "https://x.example", placeId: "b" },
+        { url: "https://lesofficiers.fr", title: "Les Officiers" },
+      ],
+    );
+    expect([...grouped.keys()].sort()).toEqual(["a", "b"]);
+  });
+
   it("drops a hit that matches nothing rather than assigning it to the nearest guess", () => {
     const grouped = groupHits([a, b], [{ url: "https://unrelated.example", title: "Something else" }]);
     expect([...grouped.values()].flat()).toHaveLength(0);
