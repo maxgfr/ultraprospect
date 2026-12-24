@@ -299,6 +299,20 @@ describe("pl-krs", () => {
     expect(rec.section).toBe("J");
   });
 
+  it("reads the activity under the keys the register serves it", () => {
+    const rec = krsRecord({
+      odpis: {
+        naglowekA: { numerKRS: "0000041581", stanPozycji: 1 },
+        dane: {
+          dzial1: { danePodmiotu: { nazwa: "GMINNA SPÓŁDZIELNIA" } },
+          dzial3: { przedmiotDzialalnosci: { przedmiotPrzewazajacejDzialalnosci: [{ opis: "SPRZEDAŻ", kodDzial: "47", kodKlasa: "11", kodPodklasa: "Z" }] } },
+        },
+      },
+    })!;
+    expect(rec.activityCode).toBe("47.11.Z");
+    expect(rec.section).toBe("G");
+  });
+
   it("reads the name and address out of the nested odpis", () => {
     const rec = krsRecord({
       odpis: {

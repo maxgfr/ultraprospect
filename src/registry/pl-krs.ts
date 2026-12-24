@@ -79,9 +79,15 @@ export function toRecord(payload: any): RegistryRecord | undefined {
   const name = dzial1?.danePodmiotu?.nazwa;
   if (!name) return undefined;
   const siedziba = dzial1?.siedzibaIAdres;
-  const pkd = dzial1?.przedmiotDzialalnosci?.przedmiotPrzewazajacejDzialalnosci?.[0];
+  // Filed in the THIRD section of the extract, as `kodDzial` / `kodKlasa` /
+  // `kodPodklasa` (measured on 0000041581, 2026-12-24). Read from the first
+  // section under other names, no company ever had an activity.
+  const activities = odpis?.dane?.dzial3?.przedmiotDzialalnosci ?? dzial1?.przedmiotDzialalnosci;
+  const pkd = activities?.przedmiotPrzewazajacejDzialalnosci?.[0];
   // PKD is Polish NACE: "62.01.Z" — the leading two digits are the NACE division.
-  const activityCode = pkd ? [pkd?.dzial, pkd?.grupa, pkd?.podklasa].filter(Boolean).join(".") || undefined : undefined;
+  const activityCode = pkd
+    ? [pkd?.kodDzial ?? pkd?.dzial, pkd?.kodKlasa ?? pkd?.grupa, pkd?.kodPodklasa ?? pkd?.podklasa].filter(Boolean).join(".") || undefined
+    : undefined;
   return {
     connectorId: CONNECTOR_ID,
     id: String(krs),

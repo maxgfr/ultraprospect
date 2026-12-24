@@ -19417,8 +19417,9 @@ function toRecord6(payload) {
   const name = dzial1?.danePodmiotu?.nazwa;
   if (!name) return void 0;
   const siedziba = dzial1?.siedzibaIAdres;
-  const pkd = dzial1?.przedmiotDzialalnosci?.przedmiotPrzewazajacejDzialalnosci?.[0];
-  const activityCode = pkd ? [pkd?.dzial, pkd?.grupa, pkd?.podklasa].filter(Boolean).join(".") || void 0 : void 0;
+  const activities = odpis?.dane?.dzial3?.przedmiotDzialalnosci ?? dzial1?.przedmiotDzialalnosci;
+  const pkd = activities?.przedmiotPrzewazajacejDzialalnosci?.[0];
+  const activityCode = pkd ? [pkd?.kodDzial ?? pkd?.dzial, pkd?.kodKlasa ?? pkd?.grupa, pkd?.kodPodklasa ?? pkd?.podklasa].filter(Boolean).join(".") || void 0 : void 0;
   return {
     connectorId: CONNECTOR_ID10,
     id: String(krs),
