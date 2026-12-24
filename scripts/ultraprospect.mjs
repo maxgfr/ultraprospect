@@ -5,7 +5,7 @@ import { readFileSync as readFileSync27, realpathSync as realpathSync3 } from "f
 
 // src/feedback.ts
 import { createHash } from "crypto";
-import { existsSync as existsSync14, readFileSync as readFileSync16 } from "fs";
+import { existsSync as existsSync12, readFileSync as readFileSync14 } from "fs";
 import { join as join8 } from "path";
 
 // src/vendor/webindex-engine.mjs
@@ -44,25 +44,25 @@ import {
   statSync
 } from "fs";
 import { readdirSync as readdirSync4, readFileSync as readFileSync6, writeFileSync as writeFileSync5 } from "fs";
-import { accessSync, constants as constants2, copyFileSync as copyFileSync2, existsSync as existsSync4, lstatSync as lstatSync3, mkdirSync as mkdirSync4, readdirSync as readdirSync5, readFileSync as readFileSync7, writeFileSync as writeFileSync6 } from "fs";
+import { accessSync, constants as constants2, copyFileSync as copyFileSync2, existsSync as existsSync4, lstatSync as lstatSync3, mkdirSync as mkdirSync4, readdirSync as readdirSync5, readFileSync as readFileSync7, statSync as statSync2, writeFileSync as writeFileSync6 } from "fs";
 import { basename as basename4 } from "path";
 import { createHash as createHash3, randomBytes } from "crypto";
 import { EventEmitter } from "events";
-import { accessSync as accessSync2, constants as constants3, statSync as statSync3 } from "fs";
+import { accessSync as accessSync2, constants as constants3, statSync as statSync4 } from "fs";
 import { homedir } from "os";
 import { posix, win32 } from "path";
-import { chmodSync as chmodSync2, copyFileSync as copyFileSync3, existsSync as existsSync6, lstatSync as lstatSync4, mkdirSync as mkdirSync5, readdirSync as readdirSync7, readFileSync as readFileSync9, realpathSync, rmSync as rmSync4, statSync as statSync4, writeFileSync as writeFileSync7 } from "fs";
+import { chmodSync as chmodSync2, copyFileSync as copyFileSync3, existsSync as existsSync7, lstatSync as lstatSync4, mkdirSync as mkdirSync5, readdirSync as readdirSync7, readFileSync as readFileSync9, realpathSync, rmSync as rmSync4, statSync as statSync5, writeFileSync as writeFileSync8 } from "fs";
 import { homedir as homedir2 } from "os";
 import { basename as basename5, join as join10, resolve as resolve4, sep } from "path";
 import { randomUUID as randomUUID2 } from "crypto";
-import { appendFileSync, closeSync, existsSync as existsSync7, linkSync as linkSync2, openSync, readFileSync as readFileSync10, renameSync as renameSync3, rmSync as rmSync5, statSync as statSync5, unlinkSync as unlinkSync2, writeSync } from "fs";
+import { appendFileSync, closeSync, existsSync as existsSync8, linkSync as linkSync2, openSync, readFileSync as readFileSync10, renameSync as renameSync3, rmSync as rmSync5, statSync as statSync6, unlinkSync as unlinkSync2, writeSync } from "fs";
 import { join as join11 } from "path";
 import { spawn as nodeSpawn } from "child_process";
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "fs/promises";
-import { existsSync as existsSync8, statSync as statSync6 } from "fs";
+import { existsSync as existsSync9, statSync as statSync7 } from "fs";
 import { isAbsolute as isAbsolute2, join as join12 } from "path";
 import { join as join13 } from "path";
-import { existsSync as existsSync9, mkdirSync as mkdirSync6, readFileSync as readFileSync11, readdirSync as readdirSync8, rmSync as rmSync6, statSync as statSync7 } from "fs";
+import { existsSync as existsSync10, mkdirSync as mkdirSync6, readFileSync as readFileSync11, readdirSync as readdirSync8, rmSync as rmSync6, statSync as statSync8 } from "fs";
 import { createHash as createHash4 } from "crypto";
 import { join as join15 } from "path";
 import { spawn as spawn4, spawnSync as spawnSync3 } from "child_process";
@@ -70,15 +70,15 @@ import {
   accessSync as accessSync3,
   closeSync as closeSync2,
   constants as constants4,
-  existsSync as existsSync10,
+  existsSync as existsSync11,
   lstatSync as lstatSync5,
   mkdirSync as mkdirSync7,
   openSync as openSync2,
   readFileSync as readFileSync12,
   realpathSync as realpathSync2,
   rmSync as rmSync7,
-  statSync as statSync8,
-  writeFileSync as writeFileSync8
+  statSync as statSync9,
+  writeFileSync as writeFileSync9
 } from "fs";
 import { homedir as homedir3 } from "os";
 import { delimiter, dirname as dirname3, join as join16, resolve as resolve5, sep as sep2 } from "path";
@@ -86,11 +86,11 @@ import { createContext, Script } from "vm";
 import { promisify } from "util";
 import { gunzip } from "zlib";
 import { join as join19 } from "path";
-import { mkdirSync as mkdirSync9, readFileSync as readFileSync14 } from "fs";
-import { existsSync as existsSync12 } from "fs";
+import { mkdirSync as mkdirSync9, readFileSync as readFileSync15 } from "fs";
+import { existsSync as existsSync13 } from "fs";
 import { join as join21, resolve as resolve8 } from "path";
 import { join as join20 } from "path";
-import { existsSync as existsSync13, readdirSync as readdirSync10, readFileSync as readFileSync15, realpathSync as realpathSync4, statSync as statSync10 } from "fs";
+import { existsSync as existsSync14, readdirSync as readdirSync10, readFileSync as readFileSync16, realpathSync as realpathSync4, statSync as statSync11 } from "fs";
 import { basename as basename7, dirname as dirname5, join as join22, relative, resolve as resolve9, sep as sep3 } from "path";
 import { fileURLToPath } from "url";
 import { createInterface } from "readline";
@@ -188,14 +188,13 @@ function decodeHexString(tok) {
   if (hex.length % 2) out2 += String.fromCharCode(parseInt(hex[hex.length - 1] + "0", 16));
   return out2;
 }
-function decodeString(tok) {
-  const bytes = tok[0] === "<" ? decodeHexString(tok) : decodePdfString(tok);
-  return bytes.replace(/[\x7f-\x9f]/g, winAnsi);
+function decodeString(tok, encoding) {
+  return encoding(tok[0] === "<" ? decodeHexString(tok) : decodePdfString(tok));
 }
-function decodeTJArray(items) {
+function decodeTJArray(items, encoding) {
   let out2 = "";
   for (const item of items) {
-    if (typeof item === "string") out2 += decodeString(item);
+    if (typeof item === "string") out2 += decodeString(item, encoding);
     else if (item <= -100) out2 += " ";
   }
   return out2;
@@ -207,14 +206,14 @@ function inlineImageEnd(s, from) {
   }
   return s.length;
 }
-function extractTextOps(s) {
+function extractTextOps(s, encoding) {
   const lexer = new Lexer(s);
   let out2 = "";
   let operands = [];
   const take = () => {
     const last = operands[operands.length - 1];
     if (last === void 0) return "";
-    return typeof last === "string" ? decodeString(last) : decodeTJArray(last);
+    return typeof last === "string" ? decodeString(last, encoding) : decodeTJArray(last, encoding);
   };
   let i = 0;
   while (i < s.length) {
@@ -236,7 +235,7 @@ function extractTextOps(s) {
       continue;
     }
     if (c === 37) {
-      while (i < s.length && s.charCodeAt(i) !== 10 && s.charCodeAt(i) !== 13) i++;
+      i = lineEnd(s, i);
       continue;
     }
     if (isWhite(c) || isDelimiter(c)) {
@@ -362,9 +361,11 @@ function* contentStreams(buf) {
 }
 function pdfToText(buf) {
   let out2 = "";
+  const mac = !buf.includes("/WinAnsiEncoding") && buf.includes("/MacRomanEncoding") && MAC_ROMAN_RE.test(buf.toString("latin1"));
+  const encoding = mac ? macRoman : winAnsi;
   try {
     for (const stream of contentStreams(buf)) {
-      if (/\b(Tj|TJ)\b/.test(stream) || /\)\s*'/.test(stream)) out2 += extractTextOps(stream) + "\n";
+      if (/\b(Tj|TJ)\b/.test(stream) || /\)\s*'/.test(stream)) out2 += extractTextOps(stream, encoding) + "\n";
     }
   } catch {
   }
@@ -374,10 +375,13 @@ var MAX_STREAM_BYTES;
 var MAX_TOTAL_BYTES;
 var DICT_WINDOW;
 var WIN_ANSI_C1;
+var MAC_ROMAN_RE;
 var winAnsi;
+var macRoman;
 var ESCAPES;
 var isWhite;
 var isDelimiter;
+var lineEnd;
 var isHexDigit;
 var isNumberChar;
 var Lexer;
@@ -423,13 +427,16 @@ var init_native = __esm({
       382,
       376
     ];
-    winAnsi = (c) => {
-      const code = c.charCodeAt(0);
-      return code === 127 ? "\u2022" : String.fromCharCode(WIN_ANSI_C1[code - 128]);
-    };
+    MAC_ROMAN_RE = /\/Encoding\s*\/MacRomanEncoding\b/;
+    winAnsi = (bytes) => bytes.replace(/[\x7f-\x9f]/g, (c) => c === "\x7F" ? "\u2022" : String.fromCharCode(WIN_ANSI_C1[c.charCodeAt(0) - 128]));
+    macRoman = (bytes) => /[\x80-\xff]/.test(bytes) ? new TextDecoder("macintosh").decode(Buffer.from(bytes, "latin1")) : bytes;
     ESCAPES = { n: "\n", r: "\r", t: "	", b: "\b", f: "\f", "(": "(", ")": ")", "\\": "\\" };
     isWhite = (c) => c === 32 || c === 10 || c === 13 || c === 9 || c === 12 || c === 0;
     isDelimiter = (c) => c === 40 || c === 41 || c === 60 || c === 62 || c === 91 || c === 93 || c === 123 || c === 125 || c === 47 || c === 37;
+    lineEnd = (s, i) => {
+      while (i < s.length && s.charCodeAt(i) !== 10 && s.charCodeAt(i) !== 13) i++;
+      return i;
+    };
     isHexDigit = (c) => c >= 48 && c <= 57 || c >= 65 && c <= 70 || c >= 97 && c <= 102;
     isNumberChar = (c) => c >= 48 && c <= 57 || c === 45 || c === 43 || c === 46;
     Lexer = class {
@@ -491,6 +498,10 @@ var init_native = __esm({
         for (let j = i + 1; j < s.length; ) {
           const c = s.charCodeAt(j);
           if (c === 93) return { end: j + 1, items };
+          if (c === 37) {
+            j = lineEnd(s, j);
+            continue;
+          }
           const end = c === 40 ? this.stringEnd(j) : c === 60 ? this.hexEnd(j) : -1;
           if (end > 0) {
             items.push(s.slice(j, end));
@@ -889,6 +900,7 @@ function metaAttributes(tag) {
 }
 function charsetFromHtml(head) {
   for (const [tag] of head.slice(0, 4096).matchAll(META_TAG)) {
+    if (tag.startsWith("<!--")) continue;
     const attrs = metaAttributes(tag);
     const direct = attrs.get("charset")?.trim();
     if (direct) return prescanLabel(direct);
@@ -967,7 +979,7 @@ var init_charset = __esm({
     init_mime();
     CHARSET_IN_CONTENT_TYPE = /charset\s*=\s*["']?([a-z0-9_:.+-]+)/i;
     UTF16_LABELS = /* @__PURE__ */ new Set(["utf-16", "utf-16le", "utf-16be", "unicode", "unicodefeff", "unicodefffe", "ucs-2", "csunicode", "iso-10646-ucs-2"]);
-    META_TAG = /<meta\b(?:[^>"']|"[^"]*(?:"|$)|'[^']*(?:'|$))*(?:>|$)/gi;
+    META_TAG = /<!--(?:-?>|[\s\S]*?(?:-->|$))|<meta\b(?:[^>"']|"[^"]*(?:"|$)|'[^']*(?:'|$))*(?:>|$)/gi;
     TAG_ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\s"'=<>`]+)))?/g;
     XML_DECLARATION = /^\s*<\?xml\b[^>]*?\bencoding\s*=\s*["']([A-Za-z0-9._:-]+)["']/;
     isUtf8Label = (label) => label === "utf-8" || label === "utf8";
@@ -1029,15 +1041,26 @@ function numericChar(n) {
   return charFor(n);
 }
 function decodeEntities(s) {
-  return s.replace(ENTITY_RE, (m, ref) => {
-    if (ref[0] !== "#") return ENTITY_BY_NAME.get(ref) ?? m;
-    return numericChar(ref[1] === "x" || ref[1] === "X" ? Number.parseInt(ref.slice(2), 16) : Number(ref.slice(1)));
+  return decode(s, true);
+}
+function decodeMarkdownEntities(s) {
+  return decode(s, false);
+}
+function decode(s, bare3) {
+  return s.replace(INVISIBLE_LITERAL, "").replace(ENTITY_RE, (m, ref, semicolon, at, all) => {
+    if (!semicolon && !bare3) return m;
+    if (ref[0] === "#") return numericChar(ref[1] === "x" || ref[1] === "X" ? Number.parseInt(ref.slice(2), 16) : Number(ref.slice(1)));
+    if (!semicolon && (!BARE_NAMES.has(ref) || all[at + m.length] === "=")) return m;
+    return ENTITY_BY_NAME.get(ref) ?? m;
   });
 }
 var NAMED;
 var INVISIBLE;
+var INVISIBLE_LITERAL;
+var NO_BREAK_SPACE;
 var charFor;
 var ENTITY_BY_NAME;
+var BARE_NAMES;
 var ENTITY_RE;
 var init_entities = __esm({
   "src/entities.ts"() {
@@ -1066,19 +1089,25 @@ var init_entities = __esm({
   lceil 2308 rceil 2309 lfloor 230a rfloor 230b lang 27e8 rang 27e9 loz 25ca spades 2660 clubs 2663 hearts 2665 diams 2666
 `;
     INVISIBLE = /* @__PURE__ */ new Set([173, 8203, 8204, 8205, 8206, 8207, 8288, 65279]);
-    charFor = (cp) => INVISIBLE.has(cp) ? "" : String.fromCodePoint(cp);
+    INVISIBLE_LITERAL = /[\u00ad\u2060\ufeff]|\u200b(?![\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff])/g;
+    NO_BREAK_SPACE = 160;
+    charFor = (cp) => INVISIBLE.has(cp) ? "" : cp === NO_BREAK_SPACE ? " " : String.fromCodePoint(cp);
     ENTITY_BY_NAME = /* @__PURE__ */ new Map();
+    BARE_NAMES = /* @__PURE__ */ new Set();
     {
       const parts = NAMED.trim().split(/\s+/);
-      for (let i = 0; i < parts.length; i += 2) ENTITY_BY_NAME.set(parts[i], charFor(Number.parseInt(parts[i + 1], 16)));
-      ENTITY_BY_NAME.set("nbsp", " ");
+      for (let i = 0; i < parts.length; i += 2) {
+        const cp = Number.parseInt(parts[i + 1], 16);
+        ENTITY_BY_NAME.set(parts[i], charFor(cp));
+        if (cp <= 255 && parts[i] !== "apos") BARE_NAMES.add(parts[i]);
+      }
     }
-    ENTITY_RE = /&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);/g;
+    ENTITY_RE = /&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*)(;?)/g;
   }
 });
 function closeTagRe(name) {
   let re = CLOSE_TAG_RE.get(name);
-  if (!re) CLOSE_TAG_RE.set(name, re = new RegExp(`</${name}\\s*>`, "gi"));
+  if (!re) CLOSE_TAG_RE.set(name, re = new RegExp(closeTagSource(name), "gi"));
   return re;
 }
 function htmlAttributes(tag) {
@@ -1113,6 +1142,7 @@ function dropElements(html, names, toEof = /* @__PURE__ */ new Set()) {
   const open22 = new RegExp(`<!--|${TAG_RE.source}|<(${names.join("|")})(?=[\\s/>])`, "gi");
   const unclosed = /* @__PURE__ */ new Set();
   const noClose = /* @__PURE__ */ new Set();
+  let nested2 = true;
   let out2 = "";
   let last = 0;
   let m;
@@ -1134,6 +1164,11 @@ function dropElements(html, names, toEof = /* @__PURE__ */ new Set()) {
         close.lastIndex = open22.lastIndex;
         c = close.exec(html);
         if (!c) noClose.add(name);
+        else if (name === "template" && nested2) {
+          const outer = templateClose(html, open22.lastIndex);
+          if (outer) c = outer;
+          else nested2 = false;
+        }
       }
       end = c ? c.index + c[0].length : toEof.has(name) ? html.length : name === "head" ? implicitHeadEnd(html, open22.lastIndex) : -1;
     }
@@ -1149,8 +1184,25 @@ function dropElements(html, names, toEof = /* @__PURE__ */ new Set()) {
   }
   return last === 0 ? html : out2 + html.slice(last);
 }
+function templateClose(html, from) {
+  let depth = 1;
+  TEMPLATE_PIECE.lastIndex = from;
+  for (let m = TEMPLATE_PIECE.exec(html); m; m = TEMPLATE_PIECE.exec(html)) {
+    const name = m[1]?.toLowerCase();
+    if (name === "template") depth++;
+    else if (name === void 0 && m[0] !== "<!--") {
+      if (--depth === 0) return m;
+    } else {
+      const close = name ? closeTagRe(name) : COMMENT_END;
+      close.lastIndex = m.index + 2;
+      if (!close.exec(html)) return void 0;
+      TEMPLATE_PIECE.lastIndex = close.lastIndex;
+    }
+  }
+  return void 0;
+}
 function balancedRegions(html, tag, isCandidate) {
-  const re = new RegExp(`<${tag}(?=[\\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>|</${tag}\\s*>`, "gi");
+  const re = new RegExp(`<${tag}(?=[\\s/>])${TAG_REST}|${closeTagSource(tag)}`, "gi");
   const stack = [];
   const out2 = [];
   let m;
@@ -1505,7 +1557,7 @@ function collapsedLength(html, from = 0, to = html.length, tags = false) {
   return n;
 }
 function firstElementText(html, name) {
-  const open22 = new RegExp(`<${name}(?=[\\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>`, "i").exec(html);
+  const open22 = new RegExp(`<${name}(?=[\\s/>])${TAG_REST}`, "i").exec(html);
   if (!open22) return void 0;
   const close = closeTagRe(name);
   close.lastIndex = open22.index + open22[0].length;
@@ -1516,7 +1568,7 @@ function firstElementText(html, name) {
 }
 function metaContent(html, keys) {
   const found = /* @__PURE__ */ new Map();
-  for (const m of html.matchAll(/<meta(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi)) {
+  for (const m of html.matchAll(META_TAGS)) {
     const attrs = htmlAttributes(m[0]);
     const key = (attrs.get("property") ?? attrs.get("name"))?.toLowerCase();
     const value = attrs.get("content")?.trim();
@@ -1528,7 +1580,7 @@ function canonicalHref(clean3) {
   const end = clean3.search(/<\/head\s*>|<body(?=[\s/>])/i);
   const head = end < 0 ? clean3 : clean3.slice(0, end);
   let og;
-  for (const m of head.matchAll(/<(link|meta)(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi)) {
+  for (const m of head.matchAll(HEAD_LINKS)) {
     const attrs = htmlAttributes(m[0]);
     if (m[1].toLowerCase() === "link") {
       const href = attrs.get("href")?.trim();
@@ -1541,14 +1593,18 @@ function canonicalHref(clean3) {
 }
 var BLOCK_TAGS;
 var INLINE_TAGS;
+var TAG_REST;
 var TAG_RE;
 var LOOSE_TAG_RE;
 var tagName;
+var closeTagSource;
 var CLOSE_TAG_RE;
 var RCDATA_ELEMENTS;
 var SELF_CLOSING_FOREIGN;
 var HEAD_CONTENT;
 var HEAD_RAW;
+var TEMPLATE_PIECE;
+var COMMENT_END;
 var TAG_OPEN;
 var VOID_ELEMENTS;
 var STYLE_ATTR;
@@ -1578,6 +1634,8 @@ var HIDDEN_ELEMENTS;
 var CHROME_ELEMENTS;
 var RAW_TEXT_ELEMENTS;
 var METADATA_HIDDEN;
+var META_TAGS;
+var HEAD_LINKS;
 var init_html = __esm({
   "src/html.ts"() {
     "use strict";
@@ -1655,14 +1713,18 @@ var init_html = __esm({
       "var",
       "wbr"
     ]);
-    TAG_RE = /<[a-zA-Z!/?][^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*>/g;
+    TAG_REST = `[^<>=]*(?:=(?:\\s*(?:"[^"]*"|'[^']*')|(?!\\s*["']))[^<>=]*)*>`;
+    TAG_RE = new RegExp(`<[a-zA-Z!/?]${TAG_REST}`, "g");
     LOOSE_TAG_RE = /<[a-zA-Z!/?][^<>]*>/g;
     tagName = (tag) => /^<\/?([a-zA-Z][^\s/>]*)/.exec(tag)?.[1]?.toLowerCase() ?? "";
+    closeTagSource = (name) => `</${name}(?=[\\s/>])[^<>]*>`;
     CLOSE_TAG_RE = /* @__PURE__ */ new Map();
     RCDATA_ELEMENTS = /* @__PURE__ */ new Set(["title"]);
     SELF_CLOSING_FOREIGN = /* @__PURE__ */ new Set(["svg", "math"]);
     HEAD_CONTENT = /* @__PURE__ */ new Set(["title", "meta", "link", "base", "style", "script", "noscript", "template"]);
     HEAD_RAW = /* @__PURE__ */ new Set(["title", "style", "script", "noscript", "template"]);
+    TEMPLATE_PIECE = new RegExp(`<!--|<(template|script|style)(?=[\\s/>])|${closeTagSource("template")}`, "gi");
+    COMMENT_END = /-->/g;
     TAG_OPEN = /<([a-zA-Z][a-zA-Z0-9-]*)(?=[\s/>])/y;
     VOID_ELEMENTS = /* @__PURE__ */ new Set([
       "area",
@@ -1707,6 +1769,8 @@ var init_html = __esm({
     CHROME_ELEMENTS = ["nav", "footer"];
     RAW_TEXT_ELEMENTS = /* @__PURE__ */ new Set(["script", "style"]);
     METADATA_HIDDEN = ["script", "style", "template", "svg"];
+    META_TAGS = new RegExp(`<meta(?=[\\s/>])${TAG_REST}`, "gi");
+    HEAD_LINKS = new RegExp(`<(link|meta)(?=[\\s/>])${TAG_REST}`, "gi");
   }
 });
 function npxTimeoutMs() {
@@ -1880,6 +1944,15 @@ async function viaOcr(bytes) {
   if ("declined" in r) return r.declined === "tools" ? { unavailable: true } : { budgetSpent: true };
   return { failure: "ocr: the conversion failed on this document" };
 }
+function isGlyphCodes(text3) {
+  let word = 0;
+  let other = 0;
+  for (const c of text3) {
+    if (/[\p{L}\p{N}\p{M}]/u.test(c)) word++;
+    else if (!/[\s_\-.=]/.test(c)) other++;
+  }
+  return word + other >= 200 && word < 0.6 * (word + other);
+}
 async function runRung(id, bytes, opts) {
   try {
     if (id === "pdf-inspector") return await viaNpx(id, PDF_INSPECTOR_SPEC, ["-"], bytes);
@@ -1887,10 +1960,11 @@ async function runRung(id, bytes, opts) {
     if (id === "pdftotext") return await viaPdftotext(bytes);
     if (id === "ocr") return await viaOcr(bytes);
     if (id === "firecrawl") {
-      const text3 = opts.firecrawl ? await opts.firecrawl() : void 0;
-      return text3 === void 0 ? {} : { text: text3 };
+      const text22 = opts.firecrawl ? await opts.firecrawl() : void 0;
+      return text22 === void 0 ? {} : { text: text22 };
     }
-    return { text: pdfToText(bytes) };
+    const text3 = pdfToText(bytes);
+    return isGlyphCodes(text3) ? { failure: "native: this PDF numbers its glyphs itself, and the built-in reader does not follow font tables" } : { text: text3 };
   } catch {
     return {};
   }
@@ -2262,6 +2336,7 @@ function wordText(xml, budget, styles) {
   let fallback = 0;
   let tabStops = 0;
   let moved = 0;
+  const columns = (attrs) => Math.min(MAX_COLUMNS, Math.max(1, Number(attr(attrs, "w:val")) || 1));
   const add2 = (p, s) => {
     if (p && !moved && budget.take(s.length)) p.text += s;
   };
@@ -2290,8 +2365,14 @@ function wordText(xml, budget, styles) {
         if (prefix) p.prefix = prefix;
       } else if (n === "numPr" && p && !p.prefix) p.prefix = "- ";
       else if (n === "tbl") tables.push({ rows: [] });
-      else if (n === "tr" && table) table.row = [];
-      else if (n === "tc" && table) table.cell = [];
+      else if (n === "tr" && table) {
+        table.row = [];
+        table.covered = 0;
+      } else if (n === "tc" && table) {
+        table.cell = [];
+        table.span = 1;
+      } else if (n === "gridBefore" && table?.row && !table.cell) table.covered = columns(attrs);
+      else if (n === "gridSpan" && table?.cell) table.span = columns(attrs);
     },
     close(name) {
       const n = local(name);
@@ -2308,7 +2389,9 @@ function wordText(xml, budget, styles) {
         const p = paragraphs.pop();
         if (p?.text.trim()) emit(table?.cell ? p.text.trim() : p.prefix ? p.prefix + p.text.trim() : p.text.trimEnd());
       } else if (n === "tc" && table?.row && table.cell) {
+        for (let k = table.covered ?? 0; k > 0 && table.row.length < MAX_COLUMNS; k--) table.row.push("");
         table.row.push(table.cell.join(" "));
+        table.covered = (table.span ?? 1) - 1;
         table.cell = void 0;
       } else if (n === "tr" && table?.row) {
         keepRow(table, table.row);
@@ -2694,8 +2777,8 @@ function readOffice(bytes) {
   try {
     const text3 = packageText(bytes, new Budget()).replace(/\n{3,}/g, "\n\n").trim();
     if (text3.length <= MAX_OUTPUT_CHARS) return { text: text3 };
-    const lineEnd = text3.lastIndexOf("\n", MAX_OUTPUT_CHARS);
-    return { text: text3.slice(0, lineEnd < 0 ? MAX_OUTPUT_CHARS : lineEnd) };
+    const lineEnd2 = text3.lastIndexOf("\n", MAX_OUTPUT_CHARS);
+    return { text: text3.slice(0, lineEnd2 < 0 ? MAX_OUTPUT_CHARS : lineEnd2) };
   } catch (e) {
     return { failure: e instanceof Refused ? e.message : "the built-in reader could not parse it" };
   }
@@ -3568,7 +3651,7 @@ function seconds(stamp) {
   const parts = stamp.replace(",", ".").split(":").map(Number);
   return parts.reduce((acc, p) => acc * 60 + p, 0);
 }
-function decode(text3) {
+function decode2(text3) {
   return text3.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole2, name) => {
     if (name[0] === "#") {
       const code = name[1] === "x" || name[1] === "X" ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
@@ -3681,7 +3764,7 @@ var init_vtt = __esm({
     TIMING = /^((?:\d+:)?\d{1,2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d+:)?\d{1,2}:\d{2}[.,]\d{3})/;
     MIN_CUE_S = 0.05;
     ENTITIES2 = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", lrm: "", rlm: "" };
-    clean = (line) => decode(line.replace(/<[^<>]*>/g, "").replace(/\{\\[^{}]*\}/g, "")).replace(/\s+/g, " ").trim();
+    clean = (line) => decode2(line.replace(/<[^<>]*>/g, "").replace(/\{\\[^{}]*\}/g, "")).replace(/\s+/g, " ").trim();
     SENTENCE_END = /(?<![.!?…])[.!?…]+["'”’)\]]*(?=\s|$)/g;
     ENDS_SENTENCE = /(?<![.!?…])[.!?…]+["'”’)\]]*$/;
     MAX_SEGMENT_S = 30;
@@ -4087,6 +4170,7 @@ var REDIRECT_STATUS;
 var DOT_SEGMENT;
 var MAX_IDENT;
 var DEFAULT_MAX_RESPONSE_BYTES;
+var FENCE_LINE;
 var init_shared = __esm({
   "src/shared.ts"() {
     "use strict";
@@ -4094,6 +4178,7 @@ var init_shared = __esm({
     DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
     MAX_IDENT = 64;
     DEFAULT_MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+    FENCE_LINE = /^\s*(`{3,}|~{3,})([^\n]*)$/;
   }
 });
 function escapeRegExp(s) {
@@ -4141,6 +4226,7 @@ var init_text = __esm({
     init_brand();
     init_url();
     init_shared();
+    init_trim();
     init_qualified();
     STOPWORDS = /* @__PURE__ */ new Set([
       "the",
@@ -4585,6 +4671,7 @@ var JPEG_FILTER;
 var plural;
 var fileStamp;
 var lstat2;
+var fileState;
 var init_frames = __esm({
   "src/video/frames.ts"() {
     "use strict";
@@ -4608,6 +4695,10 @@ var init_frames = __esm({
     plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
     fileStamp = (t) => formatStamp(t).replace(/:/g, "-");
     lstat2 = (path) => lstatSync3(path, { throwIfNoEntry: false });
+    fileState = (path) => {
+      const s = statSync2(path, { bigint: true, throwIfNoEntry: false });
+      return s ? `${s.ino} ${s.size} ${s.mtimeNs}` : "";
+    };
   }
 });
 var lastLine;
@@ -4619,7 +4710,9 @@ var init_local = __esm({
     "use strict";
     init_brand();
     init_no_write();
+    init_align();
     init_frames();
+    init_generation();
     init_ladder3();
     init_markdown();
     init_run();
@@ -5626,7 +5719,7 @@ var init_ask = __esm({
 });
 function isLaunchable(path) {
   try {
-    if (!statSync3(path).isFile()) return false;
+    if (!statSync4(path).isFile()) return false;
     if (process.platform !== "win32") accessSync2(path, constants3.X_OK);
     return true;
   } catch {
@@ -5858,32 +5951,32 @@ function readProfileKind(name = "default") {
 }
 function writeProfileKind(name, kind) {
   ensurePrivateDir(profileDir(name));
-  writeFileSync7(profileKindFile(name), `${kind}
+  writeFileSync8(profileKindFile(name), `${kind}
 `, { mode: 384 });
 }
 function profileKeychainFile(name = "default") {
   return join10(profileDir(name), `.${brand().name}-keychain`);
 }
 function hasSystemKeyring(platform = process.platform, home = homedir2(), environment = process.env) {
-  if (platform === "darwin") return MAC_KEYCHAINS.some((parts) => existsSync6(join10(home, ...parts)));
+  if (platform === "darwin") return MAC_KEYCHAINS.some((parts) => existsSync7(join10(home, ...parts)));
   if (platform !== "linux") return true;
   if (environment.DBUS_SESSION_BUS_ADDRESS) return true;
-  return !!environment.XDG_RUNTIME_DIR && existsSync6(join10(environment.XDG_RUNTIME_DIR, "bus"));
+  return !!environment.XDG_RUNTIME_DIR && existsSync7(join10(environment.XDG_RUNTIME_DIR, "bus"));
 }
 function keyringArgs(name, platform, hasKeyring, home = homedir2()) {
   if (platform === "linux") return hasKeyring ? [] : ["--password-store=basic"];
   if (platform !== "darwin") return [];
   const file = profileKeychainFile(name);
   const flag = ["--use-mock-keychain"];
-  if (existsSync6(file)) return flag;
+  if (existsSync7(file)) return flag;
   if (hasKeyring) return [];
   const dir2 = profileDir(name);
-  if (existsSync6(join10(dir2, "Local State")) && !realish(dir2).startsWith(realish(home) + sep)) {
+  if (existsSync7(join10(dir2, "Local State")) && !realish(dir2).startsWith(realish(home) + sep)) {
     throw new UsageError(
       `the profile "${name}" (${dir2}) holds logins encrypted with a macOS keychain, and HOME=${home} has none: run with the HOME it was made in, or use another profile (\`--profile\`)`
     );
   }
-  writeFileSync7(file, "mock\n", { mode: 384 });
+  writeFileSync8(file, "mock\n", { mode: 384 });
   return flag;
 }
 function ensurePrivateDir(path) {
@@ -5998,7 +6091,7 @@ function staleReason(path, raw, staleMs, now) {
   }
   if (Number.isNaN(at)) {
     try {
-      at = statSync5(path).mtimeMs;
+      at = statSync6(path).mtimeMs;
     } catch {
       return "gone";
     }
@@ -6144,11 +6237,11 @@ function extensionDirs(raw) {
     if (!isAbsolute2(dir2)) throw new UsageError(`${name} takes absolute paths, not ${JSON.stringify(dir2)}`);
     let isDir = false;
     try {
-      isDir = statSync6(dir2).isDirectory();
+      isDir = statSync7(dir2).isDirectory();
     } catch {
     }
     if (!isDir) throw new UsageError(`${name}: no such directory: ${dir2}`);
-    if (!existsSync8(join12(dir2, "manifest.json"))) {
+    if (!existsSync9(join12(dir2, "manifest.json"))) {
       throw new UsageError(`${name}: ${dir2} has no manifest.json \u2014 name the unpacked extension's own folder, the one that holds manifest.json`);
     }
     return dir2;
@@ -7046,17 +7139,20 @@ function fragmentText(html) {
 }
 function spanAttr(attrs, name) {
   const n = Number.parseInt(attrs.get(name) ?? "", 10);
-  return Number.isFinite(n) && n >= 1 ? Math.min(n, 100) : 1;
+  if (name === "rowspan" && n === 0) return MAX_ROWSPAN;
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, name === "colspan" ? MAX_COLSPAN : MAX_ROWSPAN) : 1;
 }
 function expand(rows) {
   const grid = rows.map(() => []);
   let slots = 0;
+  let groupEnd = 0;
   for (let r = 0; r < rows.length; r++) {
+    while (groupEnd <= r || groupEnd < rows.length && rows[groupEnd].group === rows[r].group) groupEnd++;
     const out2 = grid[r];
     let c = 0;
-    for (const cell2 of rows[r]) {
+    for (const cell2 of rows[r].cells) {
       while (out2[c] !== void 0) c++;
-      const down = Math.min(cell2.rowspan, rows.length - r);
+      const down = Math.min(cell2.rowspan, groupEnd - r);
       slots += down * cell2.colspan;
       if (slots > MAX_SLOTS) return void 0;
       for (let j = 0; j < down; j++) for (let i = 0; i < cell2.colspan; i++) grid[r + j][c + i] = cell2.text;
@@ -7069,7 +7165,7 @@ function expand(rows) {
 }
 function extractTables(html) {
   const src = dropElements(html, NOT_RENDERED, RAW_TEXT_ELEMENTS);
-  const tag = /<(\/?)(table|caption|thead|tbody|tfoot|tr|td|th)(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+  const tag = new RegExp(`<(/?)(table|caption|thead|tbody|tfoot|tr|td|th)(?=[\\s/>])${TAG_REST}`, "gi");
   const done = [];
   const stack = [];
   let order = 0;
@@ -7103,8 +7199,7 @@ function extractTables(html) {
       top.endRow();
       top.inCaption = !closing;
     } else {
-      top.endRow();
-      top.inHead = name === "thead" && !closing;
+      top.groupBoundary(name === "thead" && !closing);
     }
   }
   while (stack.length) closeTable(stack, done);
@@ -7119,9 +7214,10 @@ function closeTable(stack, done) {
   const flat2 = [caption, ...t.rows.flatMap((r) => r.cells.map((c) => c.text))].filter(Boolean).join(" ");
   stack[stack.length - 1]?.nested(flat2);
 }
-function buildTable(rows, caption) {
+function buildTable(all, caption) {
+  const rows = all.filter((r) => r.cells.length);
   if (!rows.length) return void 0;
-  const grid = expand(rows.map((r) => r.cells));
+  const grid = expand(all)?.filter((_, i) => all[i].cells.length);
   if (!grid) return void 0;
   let headers = [];
   let body = grid;
@@ -7151,6 +7247,8 @@ function tableToMarkdown(table) {
   return out2.join("\n");
 }
 var collapse;
+var MAX_COLSPAN;
+var MAX_ROWSPAN;
 var MAX_SLOTS;
 var NOT_RENDERED;
 var MAX_DEPTH;
@@ -7161,6 +7259,8 @@ var init_tables = __esm({
     init_entities();
     init_html();
     collapse = (s) => s.replace(/\s+/g, " ").trim();
+    MAX_COLSPAN = 100;
+    MAX_ROWSPAN = 65534;
     MAX_SLOTS = 1e6;
     NOT_RENDERED = ["script", "style", "template", "svg", "select", "datalist"];
     MAX_DEPTH = 8;
@@ -7173,6 +7273,9 @@ var init_tables = __esm({
       caption = [];
       inCaption = false;
       inHead = false;
+      group = 0;
+      /** How many of the next rows a rowspan above still covers. */
+      covered = 0;
       row;
       cell;
       /** Text between two table tags: it belongs to the open cell, else the caption. */
@@ -7186,7 +7289,14 @@ var init_tables = __esm({
       }
       startRow() {
         this.inCaption = false;
-        this.row = { cells: [], head: this.inHead };
+        this.row = { cells: [], head: this.inHead, group: this.group };
+      }
+      /** The tag of a row group, opening or closing: the open row ends, and so does every rowspan. */
+      groupBoundary(inHead) {
+        this.endRow();
+        this.inHead = inHead;
+        this.group++;
+        this.covered = 0;
       }
       startCell(header2, attrs) {
         this.endCell();
@@ -7201,7 +7311,10 @@ var init_tables = __esm({
       }
       endRow() {
         this.endCell();
-        if (this.row?.cells.length) this.rows.push(this.row);
+        if (this.row && (this.row.cells.length || this.covered > 0)) {
+          this.rows.push(this.row);
+          this.covered = this.row.cells.reduce((n, c) => Math.max(n, c.rowspan), this.covered) - 1;
+        }
         this.row = void 0;
       }
     };
@@ -7342,26 +7455,94 @@ function markdownAgainst(html, base32, fullPage) {
 function withoutNul(html) {
   return html.includes(NUL) ? html.split(NUL).join("\uFFFD") : html;
 }
-function flank(marker, core, start, end) {
-  const link2 = core.includes("](");
-  const movable = (i) => {
-    const c = core[i];
-    if (!(c === " " || FLANK_PUNCT.test(c)) || MARKUP_CHARS.includes(c) || core[i - 1] === "\\") return false;
-    return c === "(" || c === ")" ? !link2 : !(c === "!" && core[i + 1] === "[");
-  };
+function writeEmphasis(s) {
+  if (!MARK.test(s)) return s;
+  const texts = [];
+  const runs = [];
+  const open22 = [];
   let from = 0;
-  let to = core.length;
-  if (start) while (from < to && movable(from)) from++;
-  if (end) while (to > from && movable(to - 1)) to--;
-  if (from === to) return core;
-  return `${core.slice(0, from)}${marker}${core.slice(from, to)}${marker}${core.slice(to)}`;
+  for (const m of s.matchAll(MARKS_G)) {
+    if (m.index > from || !runs.length) {
+      texts.push(s.slice(from, m.index));
+      runs.push([]);
+    }
+    from = m.index + 1;
+    const run = runs[runs.length - 1];
+    const kind = m[0] <= MARKS.em[1] ? "em" : "strong";
+    if (m[0] === MARKS[kind][0]) {
+      const last = run[run.length - 1];
+      if (last && !last.opens && last.kind === kind) {
+        run.pop();
+        open22.push(last.other);
+        continue;
+      }
+      const mark = { kind, opens: true };
+      open22.push(mark);
+      run.push(mark);
+    } else {
+      const other = open22.pop();
+      const mark = { kind, opens: false, other };
+      other.other = mark;
+      run.push(mark);
+    }
+  }
+  texts.push(s.slice(from));
+  for (const [i, run] of runs.entries()) place(run, texts, i);
+  let out2 = "";
+  for (const [i, text3] of texts.entries()) {
+    const marks = (runs[i] ?? []).map((m) => m.dropped ? "" : m.kind === "em" ? "*" : "**").join("");
+    const image = !marks && runs[i] && texts[i + 1].startsWith("[") && /(?:^|[^\\])!$/.test(text3.slice(-2));
+    out2 += (image ? `${text3.slice(0, -1)}\\!` : text3) + marks;
+  }
+  return out2;
+}
+function place(run, texts, i) {
+  const drop = (marks) => {
+    for (const m of marks) m.dropped = m.other.dropped = true;
+  };
+  const left = (opens2) => run.filter((m) => !m.dropped && m.opens === opens2);
+  if (left(false).length && left(true).length && (kindAt(texts[i], -1) !== kindAt(texts[i + 1], 1) || run.length > 2)) {
+    drop(run.filter((m) => m.kind === "em"));
+    if (left(false).length) drop(left(true));
+  }
+  const closes = left(false).length > 0;
+  if (closes === left(true).length > 0) return;
+  const inner = closes ? texts[i] : texts[i + 1];
+  if (kindAt(inner, closes ? -1 : 1) !== "punct" || kindAt(closes ? texts[i + 1] : texts[i], closes ? 1 : -1) !== "word") return;
+  const moved = movedOut(inner, closes);
+  if (moved === void 0) {
+    drop(left(!closes));
+    return;
+  }
+  if (closes) {
+    texts[i] = inner.slice(0, inner.length - moved);
+    texts[i + 1] = inner.slice(inner.length - moved) + texts[i + 1];
+  } else {
+    texts[i] += inner.slice(0, moved);
+    texts[i + 1] = inner.slice(moved);
+  }
+}
+function kindAt(text3, side) {
+  const c = side === 1 ? String.fromCodePoint(text3.codePointAt(0) ?? 32) : /[\s\S][\udc00-\udfff]?$/.exec(text3.slice(-2))?.[0] ?? " ";
+  return /^\s/.test(c) ? "space" : PUNCT.test(c) ? "punct" : "word";
+}
+function movedOut(text3, atEnd) {
+  const units = text3.match(UNIT);
+  if (atEnd) units.reverse();
+  const link2 = text3.includes("](") || text3.includes("![");
+  let n = 0;
+  for (const u of units) {
+    if (u.length === 1 && ("`[]".includes(u) || link2 && "()!".includes(u))) return void 0;
+    if (!/^\s/.test(u) && !PUNCT.test(u)) return n;
+    n += u.length;
+  }
+  return void 0;
 }
 function wrapInline(f, core, inHeading) {
   switch (f.kind) {
     case "em":
-      return `*${core}*`;
     case "strong":
-      return `**${core}**`;
+      return MARKS[f.kind][0] + core + MARKS[f.kind][1];
     case "code": {
       const code = core.replace(/\s+/g, " ");
       const ticks = "`".repeat(longestRun(code, "`") + 1);
@@ -7369,7 +7550,7 @@ function wrapInline(f, core, inHeading) {
       return `${ticks}${pad2}${code}${pad2}${ticks}`;
     }
     default:
-      if (inHeading && PERMALINK_TEXT.test(core)) return "";
+      if (inHeading && PERMALINK_TEXT.test(core.replace(MARKS_G, ""))) return "";
       if (inHeading && f.self) return core;
       return `[${core.replace(/\n{2,}/g, "\n")}](${destination(f.href)})`;
   }
@@ -7462,9 +7643,11 @@ var MAX_BLOCK_DEPTH;
 var MAX_INLINE_DEPTH;
 var INLINE_KIND;
 var Writer;
-var FLANK_PUNCT;
-var FLANK_WORD;
-var MARKUP_CHARS;
+var MARKS;
+var MARK;
+var MARKS_G;
+var PUNCT;
+var UNIT;
 var PERMALINK_TEXT;
 var HTML_SPACE;
 var ALWAYS_SYNTAX;
@@ -7511,15 +7694,17 @@ var init_markdown2 = __esm({
       needBlank = false;
       /** The list closed last: its container's depth, its kind, and how many lines were written by then. */
       closedList;
-      /** An emphasis just written that ends in punctuation, whose closing marker a letter pushed next would spoil. */
-      flanked;
+      /** The code span just written, which one that touches it joins: two fences side by side are neither's. */
+      code;
       text(raw) {
-        const decoded2 = decodeEntities(raw.includes("<") ? raw.replace(LOOSE_TAG_RE, " ") : raw).replace(HTML_SPACE, " ");
+        const decoded2 = decodeEntities(raw.includes("<") ? raw.replace(LOOSE_TAG_RE, " ") : raw).replace(HTML_SPACE, " ").replace(MARKS_G, "");
         if (!decoded2) return;
         const core = decoded2.trim();
-        if (decoded2[0] === " ") this.space();
-        if (core) this.push(this.inCode() ? core : escapeText(core, { before: this.joinsBefore(decoded2[0] !== " "), after: decoded2[decoded2.length - 1] !== " " }));
-        if (core && decoded2[decoded2.length - 1] === " ") this.space();
+        const lead = !decoded2.startsWith(core);
+        const trail = !decoded2.endsWith(core);
+        if (lead || !core) this.space();
+        if (core) this.push(this.inCode() ? core : escapeText(core, { before: this.joinsBefore(!lead), after: !trail }));
+        if (core && trail) this.space();
       }
       space() {
         if (this.parts.length) this.pendingSpace = true;
@@ -7640,9 +7825,9 @@ var init_markdown2 = __esm({
       flush() {
         const open22 = this.frames.map((f) => ({ ...f }));
         while (this.frames.length) this.wrap(this.frames.pop());
-        const text3 = this.parts.join("");
+        const text3 = writeEmphasis(this.parts.join(""));
         this.parts = [];
-        this.flanked = void 0;
+        this.code = void 0;
         this.pendingSpace = false;
         this.frames = open22.map((f) => ({ ...f, start: 0 }));
         const level = this.heading;
@@ -7681,11 +7866,6 @@ var init_markdown2 = __esm({
         return this.lines.join("\n").trimEnd();
       }
       push(markdown) {
-        const f = this.flanked;
-        this.flanked = void 0;
-        if (f && !this.pendingSpace && f.at === this.parts.length - 1 && FLANK_WORD.test(markdown[0] ?? "")) {
-          this.parts[f.at] = flank(f.marker, f.core, f.start, true);
-        }
         if (this.pendingSpace) this.parts.push(" ");
         this.pendingSpace = false;
         this.parts.push(markdown);
@@ -7709,23 +7889,24 @@ var init_markdown2 = __esm({
         if (f.inert) return;
         const trailing = this.pendingSpace;
         this.pendingSpace = false;
-        if (this.flanked && this.flanked.at >= f.start) this.flanked = void 0;
         const content = this.parts.splice(f.start).join("");
-        const core = content.trim();
+        let core = content.trim();
         const lead = content.slice(0, content.length - content.trimStart().length);
         const trail = content.slice(content.trimEnd().length);
         this.whitespace(lead);
         if (core) {
-          let markdown = wrapInline(f, core, this.heading > 0);
+          if (f.kind === "code") {
+            const before = this.code;
+            if (before && !this.pendingSpace && before.at === this.parts.length - 1 && (this.frames[this.frames.length - 1]?.start ?? 0) <= before.at) {
+              core = before.core + core;
+              this.parts.pop();
+            }
+            this.code = { at: this.parts.length + Number(this.pendingSpace), core };
+          } else if (this.code && this.code.at >= f.start) this.code = void 0;
+          const markdown = wrapInline(f, core, this.heading > 0);
           const last = this.parts.length - 1;
           if (f.kind === "a" && markdown && !this.pendingSpace && this.parts[last]?.endsWith("!")) this.parts[last] = `${this.parts[last].slice(0, -1)}\\!`;
-          const marker = f.kind === "em" ? "*" : f.kind === "strong" ? "**" : "";
-          if (marker) {
-            const start = !this.pendingSpace && FLANK_WORD.test(this.parts[last]?.slice(-1) ?? "") && FLANK_PUNCT.test(core[0]);
-            if (start) markdown = flank(marker, core, true, false);
-            this.push(markdown);
-            if (FLANK_PUNCT.test(core[core.length - 1])) this.flanked = { at: this.parts.length - 1, marker, core, start };
-          } else this.push(markdown);
+          this.push(markdown);
         }
         this.whitespace(trail);
         if (trailing) this.space();
@@ -7760,9 +7941,11 @@ var init_markdown2 = __esm({
         return false;
       }
     };
-    FLANK_PUNCT = /[\p{P}\p{S}]/u;
-    FLANK_WORD = /[^\s\p{P}\p{S}]/u;
-    MARKUP_CHARS = "\\*`[]";
+    MARKS = { em: ["\uFDD0", "\uFDD1"], strong: ["\uFDD2", "\uFDD3"] };
+    MARK = /[\ufdd0-\ufdd3]/;
+    MARKS_G = /[\ufdd0-\ufdd3]/g;
+    PUNCT = /[\p{P}\p{S}]/u;
+    UNIT = /\\[!-/:-@[-`{-~]|[\s\S]/gu;
     PERMALINK_TEXT = /^(?:¶|#|§|🔗)$/u;
     HTML_SPACE = /[ \t\n\r\f]+/g;
     ALWAYS_SYNTAX = /[\\`*[\]]/g;
@@ -7772,7 +7955,7 @@ var init_markdown2 = __esm({
     STRIKE = /~(?=~)|(?<=[^\t\n\f\r\p{Zs}])~/gu;
     OPEN_END = /(?:<|&#?[a-zA-Z0-9]*)$/;
     UNFOLLOWABLE = /^(?:javascript|vbscript|data):/i;
-    BASE_TAG = /<base(?=[\s/>])[^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*>/gi;
+    BASE_TAG = new RegExp(`<base(?=[\\s/>])${TAG_REST}`, "gi");
     LANGUAGE_CLASS = /(?:^|\s)(?:(?:language|lang|highlight(?:-source)?)-|brush:\s*)([\w+#.-]+)/i;
     NO_LANGUAGE = /* @__PURE__ */ new Set(["none", "nohighlight", "plaintext"]);
     LAYOUT_INSIDE = /<(?:table|pre)[\s/>]/;
@@ -8853,7 +9036,7 @@ function cacheReader(url, acceptLanguage = "") {
 }
 function readCacheMeta(url, acceptLanguage, extractor, variant) {
   const { meta, body } = entryPaths(url, acceptLanguage, extractor, variant);
-  if (!existsSync9(meta)) return void 0;
+  if (!existsSync10(meta)) return void 0;
   try {
     const entry = JSON.parse(readFileSync11(meta, "utf8"));
     return typeof entry.cachedAt === "number" ? { entry, body } : void 0;
@@ -8863,7 +9046,7 @@ function readCacheMeta(url, acceptLanguage, extractor, variant) {
 }
 function readCacheBody({ entry, body }) {
   try {
-    const text3 = existsSync9(body) ? readFileSync11(body, "utf8") : entry.text;
+    const text3 = existsSync10(body) ? readFileSync11(body, "utf8") : entry.text;
     if (!text3?.trim()) return void 0;
     const { bodyHash, ...rest } = entry;
     if (bodyHash !== void 0 && bodyHash !== hashBody(text3)) return void 0;
@@ -8959,7 +9142,9 @@ async function cachedFetchAndExtract(url, opts = {}, enabled = false, now = Date
   const revalidate = hit ? revalidationHeaders(hit) : {};
   if (hit && Object.keys(revalidate).length) {
     const probe = await fetchAndExtract(url, { ...opts, headers: revalidate });
-    if (probe.status === 304) {
+    const address = (u) => canonicalizeUrl(redactUrls(u));
+    const moved = probe.status === 304 && !!hit.finalUrl && address(probe.finalUrl) !== address(hit.finalUrl);
+    if (probe.status === 304 && !moved) {
       const renewed = { ...hit, etag: probe.etag ?? hit.etag, lastModified: probe.lastModified ?? hit.lastModified };
       touchCache(url, renewed, now, lang, namespaceFor(hit, ns), variant);
       return served(renewed);
@@ -8968,7 +9153,7 @@ async function cachedFetchAndExtract(url, opts = {}, enabled = false, now = Date
       store(probe);
       return probe;
     }
-    if (probe.humanCheck || probe.text?.trim() || probe.status !== 412 && !(probe.status >= 200 && probe.status < 300)) res = probe;
+    if (probe.humanCheck || probe.text?.trim() || !moved && probe.status !== 412 && !(probe.status >= 200 && probe.status < 300)) res = probe;
   }
   const unconditional = res === void 0;
   res ??= await fetchAndExtract(url, opts);
@@ -9190,7 +9375,7 @@ async function startLocalOnce(deps, opts) {
   const pid = started.pid;
   if (claim === "ours") {
     try {
-      writeFileSync8(files.pid, `${pid}
+      writeFileSync9(files.pid, `${pid}
 ${opts.auto ? "auto\n" : ""}`, { mode: 384 });
     } catch {
     }
@@ -9228,7 +9413,7 @@ function isEmptyFile(path) {
 }
 function fileAgeMs(path) {
   try {
-    return Date.now() - statSync8(path).mtimeMs;
+    return Date.now() - statSync9(path).mtimeMs;
   } catch {
     return Number.POSITIVE_INFINITY;
   }
@@ -9304,7 +9489,7 @@ function readUpdateAttempt(path) {
 }
 function writeUpdateAttempt(path, attempt) {
   try {
-    writeFileSync8(path, `${JSON.stringify(attempt)}
+    writeFileSync9(path, `${JSON.stringify(attempt)}
 `, { mode: 384 });
   } catch {
   }
@@ -9402,7 +9587,7 @@ function defaultWhich(cmd) {
     for (const ext of exts) {
       const p = join16(dir2, cmd + ext);
       try {
-        if (!statSync8(p).isFile()) continue;
+        if (!statSync9(p).isFile()) continue;
         if (!win) accessSync3(p, constants4.X_OK);
         return p;
       } catch {
@@ -9413,7 +9598,7 @@ function defaultWhich(cmd) {
 }
 function defaultMtime(path) {
   try {
-    return statSync8(path).mtimeMs;
+    return statSync9(path).mtimeMs;
   } catch {
     return void 0;
   }
@@ -10376,7 +10561,7 @@ function scanInline(s, literals, depth = 0) {
 function inlineText(s) {
   const literals = [];
   const flat2 = scanInline(s, literals).replace(STAR_EMPHASIS, "").replace(UNDERSCORE_EMPHASIS, "").replace(STRIKE2, "");
-  return decodeEntities(flat2).replace(LITERALS, (_, i) => literals[Number(i)] ?? "").replace(/[ \t\u00a0]+/g, " ").trim();
+  return decodeMarkdownEntities(flat2).replace(LITERALS, (_, i) => literals[Number(i)] ?? "").replace(/[ \t\u00a0]+/g, " ").trim();
 }
 function tableCells(line) {
   const cells = [];
@@ -10760,7 +10945,7 @@ var init_structured = __esm({
     "use strict";
     init_entities();
     init_html();
-    openTag = (name) => new RegExp(`<${name}(?=[\\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>`, "gi");
+    openTag = (name) => new RegExp(`<${name}(?=[\\s/>])${TAG_REST}`, "gi");
     MAX_JSONLD_DEPTH = 32;
     PAGE_TYPE = /(?:Article|Posting|Report|Page|CreativeWork|Review|Recipe)$/;
     isNode = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -11188,7 +11373,7 @@ function restoreInlinePre(line, blocks) {
   return out2.replace(/ {2,}/g, " ").trim();
 }
 function setAsidePre(html, blocks) {
-  const open22 = /<pre(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+  const open22 = new RegExp(`<pre(?=[\\s/>])${TAG_REST}`, "gi");
   const close = closeTagRe("pre");
   let out2 = "";
   let last = 0;
@@ -11416,11 +11601,13 @@ function contentStart(clean3, main2, stats) {
   const notice = [...before.matchAll(LOOSE_TAG_RE)].find((m) => NOTICE.test(m[0]) && !inside(closed, m.index));
   const ids = new Set([...clean3.matchAll(OPENS)].map((m) => m[1]));
   const opened = ids.size ? regions(/\sid\s*=/gi, (open22) => ids.has(htmlAttributes(open22).get("id"))) : [];
-  const sentence = [...before.matchAll(TEXT_BLOCK)].find((m) => {
+  const said = (block2, enough) => [...before.matchAll(block2)].find((m) => {
     const { len, link: link2 } = stats(main2.start + m.index, main2.start + m.index + m[0].length);
-    return link2 * 2 < len && SENTENCE_END2.test(m[2].replace(LOOSE_TAG_RE, "").trim()) && !inside(closed, m.index) && !inside(opened, m.index);
+    if (link2 * 2 >= len || inside(closed, m.index) || inside(opened, m.index)) return false;
+    return len >= enough || SENTENCE_END2.test(decodeEntities(m[1].replace(LOOSE_TAG_RE, "")).trim());
   });
-  return Math.min(article.from, ...[notice, sentence].flatMap((m) => m ? [main2.start + m.index] : []));
+  const kept = [notice, said(TEXT_DIV, Number.POSITIVE_INFINITY), said(TEXT_P, PARAGRAPH)];
+  return Math.min(article.from, ...kept.flatMap((m) => m ? [main2.start + m.index] : []));
 }
 function mainContent(html) {
   const rendered = dropElements(html, ["script", "style", "template", "svg"]);
@@ -11865,7 +12052,7 @@ function stripConsentMarkdown(text3) {
 }
 function metaDescriptionOf(html) {
   let og;
-  for (const match of html.matchAll(/<meta\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi)) {
+  for (const match of html.matchAll(new RegExp(`<meta(?=[\\s/>])${TAG_REST}`, "gi"))) {
     const attrs = htmlAttributes(match[0]);
     const value = attrs.get("content")?.replace(/\s+/g, " ").trim();
     if (!value) continue;
@@ -11904,8 +12091,10 @@ var SIDE_WORDS;
 var NOTICE;
 var CLOSED;
 var OPENS;
-var TEXT_BLOCK;
+var TEXT_DIV;
+var TEXT_P;
 var SENTENCE_END2;
+var PARAGRAPH;
 var PDF_URL_RE;
 var PDF_ROUTE_RE;
 var NON_PDF_TAIL_RE;
@@ -11970,7 +12159,7 @@ var init_fetch = __esm({
 ${NUL2}${i}${NUL2}
 `;
     PRE_SLOT_INLINE = new RegExp(`${NUL2}\\d+${NUL2}`, "g");
-    HEADING_OPEN = /<h([1-6])(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+    HEADING_OPEN = new RegExp(`<h([1-6])(?=[\\s/>])${TAG_REST}`, "gi");
     HEADING_BOUNDARY = /<\/h[1-6]\s*>|<h[1-6](?=[\s/>])/gi;
     PERMALINK = /<a\b[^<>]*>\s*(?:(?:¶|#|§|🔗|&para;|&#182;|&#x[bB]6;|&sect;)\s*)?<\/a\s*>/gi;
     visibleLength = (h) => collapsedLength(h, 0, h.length, true);
@@ -12039,8 +12228,10 @@ ${NUL2}${i}${NUL2}
     NOTICE = /\srole\s*=\s*["']?(?:alert|note)(?=["'\s/>])|\sclass\s*=\s*["'][^"']*\b(?:alert|notice|admonition|callout)\b/i;
     CLOSED = /\saria-hidden\s*=\s*["']?true(?=["'\s/>])/i;
     OPENS = /\s(?:aria-controls|data-(?:bs-)?target|popovertarget|commandfor)\s*=\s*["']?#?([\w:.-]+)/gi;
-    TEXT_BLOCK = /<(p|div)(?=[\s>])[^<>]*>([^<]*(?:<(?!\/?(?:p|div|ul|ol|table|form|section)(?=[\s/>]))[^<]*)*)<\/\1\s*>/gi;
+    TEXT_DIV = /<div(?=[\s>])[^<>]*>([^<]*(?:<(?!\/?(?:p|div|ul|ol|table|form|section)(?=[\s/>]))[^<]*)*)<\/div\s*>/gi;
+    TEXT_P = new RegExp(`<p(?=[\\s>])[^<>]*>([^<]*(?:<(?!/?(?:p|li|dt|dd|td|th|${[...CLOSES_P].join("|")})(?=[\\s/>]))[^<]*)*)`, "gi");
     SENTENCE_END2 = /[.!?\u2026\u3002][)"'\u00BB\u201D\u2019]*$/;
+    PARAGRAPH = 40;
     PDF_URL_RE = /\.pdf($|[?#])/i;
     PDF_ROUTE_RE = /\/pdf\/[^/?#]+($|[?#])/i;
     NON_PDF_TAIL_RE = /\.(html?|php|aspx?|jsp|json|xml|txt|md|csv)($|[?#])/i;
@@ -12968,6 +13159,8 @@ function parseRobots(body, userAgent) {
   const sitemaps = [];
   let current2 = [];
   let inHeader = false;
+  let named2 = [];
+  let naming = false;
   for (const raw of body.split(/\r\n|\r|\n/)) {
     const line = raw.replace(/#.*$/, "").trim();
     if (!line) continue;
@@ -12981,19 +13174,23 @@ function parseRobots(body, userAgent) {
     }
     if (field === "user-agent") {
       if (!inHeader) current2 = [];
+      if (!naming) named2 = [];
       const token = value === "*" ? "*" : productToken(value);
-      if (token) current2.push(token);
-      inHeader = true;
+      if (token === ua || token === "*") {
+        if (!current2.includes(token)) current2.push(token);
+        if (!named2.includes(token)) named2.push(token);
+      }
+      inHeader = naming = true;
       for (const g of current2) if (!groups.has(g)) groups.set(g, []);
       continue;
     }
-    inHeader = false;
-    if (!current2.length) continue;
+    naming = false;
     if (field === "allow" || field === "disallow") {
+      inHeader = false;
       for (const g of current2) groups.get(g).push({ allow: field === "allow", path: value });
     } else if (field === "crawl-delay") {
       const n = value === "" ? Number.NaN : Number(value);
-      if (Number.isFinite(n) && n >= 0) for (const g of current2) delays.set(g, n * 1e3);
+      if (Number.isFinite(n) && n >= 0) for (const g of named2) delays.set(g, n * 1e3);
     }
   }
   const chosen = groups.has(ua) ? ua : groups.has("*") ? "*" : void 0;
@@ -13032,12 +13229,13 @@ function normalisePath(s) {
   return out2;
 }
 var matchers = /* @__PURE__ */ new WeakMap();
+var escapeSpecials = (s) => s.replace(/[*$]/g, (c) => c === "*" ? "%2A" : "%24");
 function matcherOf(rule) {
   let m = matchers.get(rule);
   if (!m) {
     const pattern = normalisePath(rule.path);
     const anchored = pattern.endsWith("$");
-    m = { parts: (anchored ? pattern.slice(0, -1) : pattern).split("*"), anchored, length: pattern.length };
+    m = { parts: (anchored ? pattern.slice(0, -1) : pattern).split("*").map(escapeSpecials), anchored, length: pattern.length };
     matchers.set(rule, m);
   }
   return m;
@@ -13062,7 +13260,7 @@ function isAllowed(robots, url) {
   let path;
   try {
     const u = new URL(url);
-    path = normalisePath(u.pathname + u.search);
+    path = escapeSpecials(normalisePath(u.pathname + u.search));
   } catch {
     return true;
   }
@@ -13119,6 +13317,7 @@ init_structured();
 init_charset();
 init_fetch();
 init_html();
+init_trim();
 var OPENERS = /* @__PURE__ */ new Map();
 function openerRe(name) {
   let re = OPENERS.get(name);
@@ -13864,7 +14063,7 @@ function shq(s) {
 }
 function readJsonSafe(path) {
   try {
-    return JSON.parse(readFileSync14(path, "utf8"));
+    return JSON.parse(readFileSync15(path, "utf8"));
   } catch {
     return void 0;
   }
@@ -13935,6 +14134,7 @@ function backOffHost(url, ms, now = Date.now()) {
   if (!host || !(ms > 0)) return;
   holdUntil.set(host, Math.max(holdUntil.get(host) ?? 0, now + ms));
 }
+var LINK_TAG_RE = new RegExp(`<(a|area)(?=[\\s/>])${TAG_REST}`, "gi");
 init_brand();
 init_fetch();
 init_pool();
@@ -13946,12 +14146,13 @@ init_brand();
 init_fetch();
 init_rank();
 init_trim();
-var UNIT = String.raw`(?:[%\u2030$\u00A3\u20AC]|\u00B0[CF]?|(?:years?|months?|weeks?|days?|hours?|minutes?|seconds?|kg|mg|\u03BCg|\u00B5g|ng|g|t|mL|ml|cl|dl|L|l|mmol|mol|kPa|Pa|mm\s?Hg|mm|cm|km|m|min|h|s|kJ|J|kcal|kWh|kW|W|N|V|A|Hz|million|billion|euros?|dollars?|pounds?)[\u00B2\u00B3]?(?![\p{L}\p{N}]))(?:\s?(?:\/|per\s)\s?[\p{L}\d]{1,10})?`;
+init_shared();
+var UNIT2 = String.raw`(?:[%\u2030$\u00A3\u20AC]|\u00B0[CF]?|(?:years?|months?|weeks?|days?|hours?|minutes?|seconds?|kg|mg|\u03BCg|\u00B5g|ng|g|t|mL|ml|cl|dl|L|l|mmol|mol|kPa|Pa|mm\s?Hg|mm|cm|km|m|min|h|s|kJ|J|kcal|kWh|kW|W|N|V|A|Hz|million|billion|euros?|dollars?|pounds?)[\u00B2\u00B3]?(?![\p{L}\p{N}]))(?:\s?(?:\/|per\s)\s?[\p{L}\d]{1,10})?`;
 var STATED_AFTER = new RegExp(
-  String.raw`^\s{0,3}${UNIT}\s{0,3}(?:[=\u2248]|[+*\u00F7\u2212\u00D7x](?!\s?10[\^\u2070\u00B9\u00B2\u00B3\u2074-\u207B])(?:[^=;,.\n]|[.,]\d){1,40}=)`,
+  String.raw`^\s{0,3}${UNIT2}\s{0,3}(?:[=\u2248]|[+*\u00F7\u2212\u00D7x](?!\s?10[\^\u2070\u00B9\u00B2\u00B3\u2074-\u207B])(?:[^=;,.\n]|[.,]\d){1,40}=)`,
   "u"
 );
-var STATED_BEFORE = new RegExp(String.raw`\d\s{0,3}${UNIT}\s{0,3}[=\u2248]\s{0,3}$`, "u");
+var STATED_BEFORE = new RegExp(String.raw`\d\s{0,3}${UNIT2}\s{0,3}[=\u2248]\s{0,3}$`, "u");
 init_brand();
 init_no_write();
 init_brand();
@@ -14110,7 +14311,7 @@ function listPhases(runDir, engineAbs, defs) {
 }
 function orchestrateRun(runDir, engineAbs, defs, contracts, opts = {}) {
   const run = resolve8(runDir);
-  if (!existsSync12(run)) {
+  if (!existsSync13(run)) {
     return { exitCode: 2, written: [], notices: [], errors: [`run dir not found: ${run}`], phases: [] };
   }
   const phases = listPhases(run, engineAbs, defs);
@@ -14267,14 +14468,14 @@ function resolveSkillRoot(moduleDir) {
   const here = moduleDir ?? dirname5(fileURLToPath(import.meta.url));
   const name = brand().name;
   const candidates2 = [resolve9(here, ".."), resolve9(here, "..", "skills", name), resolve9(here, "..", "..", "skills", name)];
-  return candidates2.find((dir2) => existsSync13(join22(dir2, "SKILL.md")));
+  return candidates2.find((dir2) => existsSync14(join22(dir2, "SKILL.md")));
 }
 function listResources(moduleDir) {
   const root2 = resolveSkillRoot(moduleDir);
   if (!root2) return [];
   const out2 = [describe(root2, "SKILL.md", `${skillName()}: the skill`)];
   const refDir = join22(root2, "references");
-  if (!existsSync13(refDir)) return out2;
+  if (!existsSync14(refDir)) return out2;
   for (const file of readdirSync10(refDir).sort()) {
     if (!file.endsWith(".md")) continue;
     out2.push(describe(root2, join22("references", file), `${skillName()} reference: ${basename7(file, ".md")}`));
@@ -14304,8 +14505,8 @@ function readResource(uri, moduleDir) {
   if (targetReal !== rootReal && !targetReal.startsWith(rootReal + sep3)) {
     throw new ResourceError(`resource path escapes the skill root: ${uri}`);
   }
-  if (!statSync10(targetReal).isFile()) throw new ResourceError(`not a file: ${uri}`);
-  return { uri, mimeType: "text/markdown", text: readFileSync15(targetReal, "utf8") };
+  if (!statSync11(targetReal).isFile()) throw new ResourceError(`not a file: ${uri}`);
+  return { uri, mimeType: "text/markdown", text: readFileSync16(targetReal, "utf8") };
 }
 var ResourceError = class extends Error {
 };
@@ -14323,7 +14524,7 @@ function describe(root2, rel, fallbackTitle) {
 function firstProse(file) {
   let text3;
   try {
-    text3 = readFileSync15(file, "utf8");
+    text3 = readFileSync16(file, "utf8");
   } catch {
     return void 0;
   }
@@ -14960,7 +15161,7 @@ function mdLink(text3, url) {
 import { join as join7 } from "path";
 
 // src/run.ts
-import { existsSync as existsSync11, readFileSync as readFileSync13, readdirSync as readdirSync9 } from "fs";
+import { existsSync as existsSync6, readFileSync as readFileSync13, readdirSync as readdirSync9 } from "fs";
 import { join as join6, resolve } from "path";
 
 // src/classification/nace.ts
@@ -17233,7 +17434,7 @@ var frSirene = {
 // src/snapshot.ts
 import * as fs from "fs";
 import { createReadStream as createReadStream2, createWriteStream, linkSync as linkSync3 } from "fs";
-import { closeSync as closeSync3, existsSync as existsSync5, mkdirSync as mkdirSync8, openSync as openSync3, readFileSync as readFileSync8, readdirSync as readdirSync6, renameSync as renameSync4, rmSync as rmSync8, statSync as statSync2, writeFileSync as writeFileSync9, writeSync as writeSync2 } from "fs";
+import { closeSync as closeSync3, existsSync as existsSync5, mkdirSync as mkdirSync8, openSync as openSync3, readFileSync as readFileSync8, readdirSync as readdirSync6, renameSync as renameSync4, rmSync as rmSync8, statSync as statSync3, writeFileSync as writeFileSync7, writeSync as writeSync2 } from "fs";
 import { createInterface as createInterface2 } from "readline";
 import { Readable as Readable2 } from "stream";
 import { StringDecoder } from "string_decoder";
@@ -17678,7 +17879,7 @@ function directorySize(path) {
     for (const e of readdirSync6(p, { withFileTypes: true })) {
       const child = join5(p, e.name);
       if (e.isDirectory()) walk(child);
-      else total += statSync2(child).size;
+      else total += statSync3(child).size;
     }
   };
   walk(path);
@@ -17861,7 +18062,7 @@ function takeIngestLock(connectorId, target) {
     let age = 0;
     let seen = "";
     try {
-      age = Date.now() - statSync2(path).mtimeMs;
+      age = Date.now() - statSync3(path).mtimeMs;
       seen = readFileSync8(path, "utf8");
       holder = JSON.parse(seen);
     } catch {
@@ -17955,7 +18156,7 @@ async function ingestLocked(connectorId, source2, opts) {
     if (!got) throw new Error(`ingest: could not download a snapshot for ${connectorId}. Tried: ${failures.join("; ")}`);
     used = got;
     source_file = download;
-    note(`ingest: ${used.url} (${(statSync2(download).size / 1e6).toFixed(0)} MB${used.lastModified ? `, last modified ${used.lastModified}` : ""})`);
+    note(`ingest: ${used.url} (${(statSync3(download).size / 1e6).toFixed(0)} MB${used.lastModified ? `, last modified ${used.lastModified}` : ""})`);
   }
   const metaPath = join5(target, "meta.json");
   const dropOld = () => {
@@ -18067,7 +18268,7 @@ async function ingestLocked(connectorId, source2, opts) {
     bytesOnDisk: directorySize(target),
     ...limited && opts.limit ? { limited: opts.limit } : {}
   };
-  writeFileSync9(`${metaPath}.tmp`, `${JSON.stringify(meta, null, 2)}
+  writeFileSync7(`${metaPath}.tmp`, `${JSON.stringify(meta, null, 2)}
 `);
   renameSync4(`${metaPath}.tmp`, metaPath);
   if (limited) note(`ingest: ${connectorId} \u2014 stopped at --limit ${opts.limit}. This index is a sample, and every lane reading it will say so.`);
@@ -19832,9 +20033,9 @@ function newestRun(runsDir, accept = () => true) {
 }
 function resolveRun(pathOrRoot) {
   const p = resolve(pathOrRoot);
-  if (existsSync11(join6(p, "manifest.json"))) return p;
-  const runsDir = existsSync11(join6(p, "runs")) ? join6(p, "runs") : p;
-  if (!existsSync11(runsDir)) throw new Error(`no run directory at ${p}`);
+  if (existsSync6(join6(p, "manifest.json"))) return p;
+  const runsDir = existsSync6(join6(p, "runs")) ? join6(p, "runs") : p;
+  if (!existsSync6(runsDir)) throw new Error(`no run directory at ${p}`);
   const newest = newestRun(runsDir);
   if (!newest) throw new Error(`no run with a manifest.json under ${runsDir}`);
   return newest;
@@ -19860,7 +20061,7 @@ function writeJson2(runDir, file, value) {
 }
 function readPageText(runDir, extractRelPath) {
   const p = join6(runDir, extractRelPath);
-  if (!existsSync11(p)) return void 0;
+  if (!existsSync6(p)) return void 0;
   return readFileSync13(p, "utf8");
 }
 var LICENCES = [
@@ -19917,9 +20118,9 @@ function emptyManifest(label) {
 // src/opt-out.ts
 var OPTED_OUT_FILE = "OPTED_OUT.json";
 var OPTED_OUT_MARK = " (objects to prospecting)";
-function optOutOf(place) {
-  if (place.objectingCompany) return "yes";
-  const said = place.registry?.prospectingOptOut;
+function optOutOf(place2) {
+  if (place2.objectingCompany) return "yes";
+  const said = place2.registry?.prospectingOptOut;
   return said === true ? "yes" : said === false ? "no" : "unknown";
 }
 function numbersIn(id) {
@@ -19934,17 +20135,17 @@ function markDeclaredObjectors(places, records) {
     for (const id of [r.id, r.establishmentId]) if (id) objecting.set(id.toUpperCase(), r);
   }
   if (!objecting.size) return;
-  for (const place of places) {
-    if (place.registry || place.objectingCompany) continue;
-    for (const id of place.legalIds ?? []) {
+  for (const place2 of places) {
+    if (place2.registry || place2.objectingCompany) continue;
+    for (const id of place2.legalIds ?? []) {
       const record2 = numbersIn(id).map((n) => objecting.get(n)).find((r) => r && (!id.authority || id.authority === r.connectorId));
       if (!record2) continue;
-      place.objectingCompany = { connectorId: record2.connectorId, id: record2.id, basis: record2.prospectingOptOutBasis, how: "declared-id" };
+      place2.objectingCompany = { connectorId: record2.connectorId, id: record2.id, basis: record2.prospectingOptOutBasis, how: "declared-id" };
       break;
     }
   }
 }
-var markedName = (place) => optOutOf(place) === "yes" ? `${place.name}${OPTED_OUT_MARK}` : place.name;
+var markedName = (place2) => optOutOf(place2) === "yes" ? `${place2.name}${OPTED_OUT_MARK}` : place2.name;
 function bindsOptedOut(manifest) {
   return manifest?.filters?.includeOptedOut === true;
 }
@@ -19984,16 +20185,16 @@ function optOutSentence(o) {
 }
 
 // src/watch.ts
-function identityOf(place) {
-  if (place.registry) return `${place.registry.connectorId}:${place.registry.establishmentId ?? place.registry.id}`;
-  if (place.osm) return `osm:${place.osm.id}`;
-  return place.id;
+function identityOf(place2) {
+  if (place2.registry) return `${place2.registry.connectorId}:${place2.registry.establishmentId ?? place2.registry.id}`;
+  if (place2.osm) return `osm:${place2.osm.id}`;
+  return place2.id;
 }
-function identityKeys(place) {
+function identityKeys(place2) {
   const keys = [];
-  if (place.registry) keys.push(`${place.registry.connectorId}:${place.registry.establishmentId ?? place.registry.id}`);
-  if (place.osm) keys.push(`osm:${place.osm.id}`);
-  return keys.length ? keys : [place.id];
+  if (place2.registry) keys.push(`${place2.registry.connectorId}:${place2.registry.establishmentId ?? place2.registry.id}`);
+  if (place2.osm) keys.push(`osm:${place2.osm.id}`);
+  return keys.length ? keys : [place2.id];
 }
 function diffRuns(before, after, optedOutNow = [], optedOutBefore = []) {
   const prevByKey = /* @__PURE__ */ new Map();
@@ -20012,37 +20213,37 @@ function diffRuns(before, after, optedOutNow = [], optedOutBefore = []) {
     wentDark: []
   };
   const objecting = new Set([...optedOutNow, ...optedOutBefore, ...before.filter((p) => optOutOf(p) === "yes")].flatMap(identityKeys));
-  const objects = (place) => optOutOf(place) === "yes" || optOutOf(place) === "unknown" && identityKeys(place).some((key) => objecting.has(key));
-  for (const place of after) {
-    const old = identityKeys(place).map((key) => prevByKey.get(key)).find((candidate) => candidate !== void 0 && !matched.has(candidate));
+  const objects = (place2) => optOutOf(place2) === "yes" || optOutOf(place2) === "unknown" && identityKeys(place2).some((key) => objecting.has(key));
+  for (const place2 of after) {
+    const old = identityKeys(place2).map((key) => prevByKey.get(key)).find((candidate) => candidate !== void 0 && !matched.has(candidate));
     if (old) matched.add(old);
-    if (objects(place)) {
-      if (!old || optOutOf(old) !== "yes" || optOutOf(place) !== "yes") delta.optedOut.push(place);
+    if (objects(place2)) {
+      if (!old || optOutOf(old) !== "yes" || optOutOf(place2) !== "yes") delta.optedOut.push(place2);
       continue;
     }
     if (!old) {
-      delta.appeared.push(place);
+      delta.appeared.push(place2);
       continue;
     }
-    if (old.registry?.status === "active" && place.registry?.status === "ceased") delta.closed.push(place);
+    if (old.registry?.status === "active" && place2.registry?.status === "ceased") delta.closed.push(place2);
     const wasHiring = old.signals?.isHiring === true;
-    const isHiring = place.signals?.isHiring === true;
-    if (!wasHiring && isHiring) delta.startedHiring.push({ place, roles: place.signals?.openRoles ?? 0 });
-    if (wasHiring && place.signals?.isHiring === false) delta.stoppedHiring.push(place);
+    const isHiring = place2.signals?.isHiring === true;
+    if (!wasHiring && isHiring) delta.startedHiring.push({ place: place2, roles: place2.signals?.openRoles ?? 0 });
+    if (wasHiring && place2.signals?.isHiring === false) delta.stoppedHiring.push(place2);
     if (isHiring) {
       const had = new Set(old.jobs.map((j) => j.title.toLowerCase()));
-      const fresh = place.jobs.filter((j) => !had.has(j.title.toLowerCase()));
-      if (fresh.length) delta.newRoles.push({ place, titles: fresh.map((j) => j.title) });
+      const fresh = place2.jobs.filter((j) => !had.has(j.title.toLowerCase()));
+      if (fresh.length) delta.newRoles.push({ place: place2, titles: fresh.map((j) => j.title) });
     }
     const oldSite = old.website?.confidence === "corroborated" ? old.website.url : void 0;
-    const newSite = place.website?.confidence === "corroborated" ? place.website.url : void 0;
-    if (!oldSite && newSite) delta.gotWebsite.push(place);
-    else if (oldSite && newSite && oldSite !== newSite) delta.siteChanged.push({ place, before: oldSite, after: newSite });
-    if (old.signals?.siteReachable === true && place.signals?.siteReachable === false) delta.wentDark.push(place);
+    const newSite = place2.website?.confidence === "corroborated" ? place2.website.url : void 0;
+    if (!oldSite && newSite) delta.gotWebsite.push(place2);
+    else if (oldSite && newSite && oldSite !== newSite) delta.siteChanged.push({ place: place2, before: oldSite, after: newSite });
+    if (old.signals?.siteReachable === true && place2.signals?.siteReachable === false) delta.wentDark.push(place2);
   }
-  for (const place of before) {
-    if (matched.has(place)) continue;
-    (identityKeys(place).some((key) => objecting.has(key)) ? delta.optedOut : delta.disappeared).push(place);
+  for (const place2 of before) {
+    if (matched.has(place2)) continue;
+    (identityKeys(place2).some((key) => objecting.has(key)) ? delta.optedOut : delta.disappeared).push(place2);
   }
   return delta;
 }
@@ -20138,10 +20339,10 @@ function buildDelta(delta, before, after) {
 // src/feedback.ts
 var FEEDBACK_FILE = "FEEDBACK.json";
 var FEEDBACK_KINDS = ["wrong-company", "wrong-site", "wrong-contact", "exclude", "useful"];
-function feedbackSource(place) {
-  const identity = identityOf(place);
-  const snapshot = { id: place.id, identity, name: place.name, sources: place.sources, website: place.website, contacts: place.contacts };
-  return { placeId: place.id, identity, digest: createHash("sha256").update(JSON.stringify(snapshot)).digest("hex") };
+function feedbackSource(place2) {
+  const identity = identityOf(place2);
+  const snapshot = { id: place2.id, identity, name: place2.name, sources: place2.sources, website: place2.website, contacts: place2.contacts };
+  return { placeId: place2.id, identity, digest: createHash("sha256").update(JSON.stringify(snapshot)).digest("hex") };
 }
 function record(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -20187,20 +20388,20 @@ function parseLedger(input) {
 }
 function readFeedback(runDir) {
   const file = join8(runDir, FEEDBACK_FILE);
-  return existsSync14(file) ? parseLedger(JSON.parse(readFileSync16(file, "utf8"))) : { schemaVersion: 1, entries: [] };
+  return existsSync12(file) ? parseLedger(JSON.parse(readFileSync14(file, "utf8"))) : { schemaVersion: 1, entries: [] };
 }
 function validateSource(entry, places) {
-  const matches2 = places.filter((place2) => identityOf(place2) === entry.source.identity && place2.id === entry.source.placeId);
+  const matches2 = places.filter((place3) => identityOf(place3) === entry.source.identity && place3.id === entry.source.placeId);
   if (matches2.length !== 1) throw new Error(`${entry.id}: unknown or ambiguous feedback identity`);
-  const place = matches2[0];
-  if (feedbackSource(place).digest !== entry.source.digest) throw new Error(`${entry.id}: stale feedback source snapshot; regenerate feedback subjects`);
+  const place2 = matches2[0];
+  if (feedbackSource(place2).digest !== entry.source.digest) throw new Error(`${entry.id}: stale feedback source snapshot; regenerate feedback subjects`);
   const subject = entry.subject;
   if (entry.kind === "wrong-site") {
-    if (subject?.field !== "website" || subject.lane !== void 0 || place.website?.url !== subject.value || !place.website.evidence.includes(subject.from)) {
+    if (subject?.field !== "website" || subject.lane !== void 0 || place2.website?.url !== subject.value || !place2.website.evidence.includes(subject.from)) {
       throw new Error(`${entry.id}: website subject is not backed by this company's provenance`);
     }
   } else if (entry.kind === "wrong-contact") {
-    const contacts = subject && Object.hasOwn(place.contacts, subject.field) ? place.contacts[subject.field] : [];
+    const contacts = subject && Object.hasOwn(place2.contacts, subject.field) ? place2.contacts[subject.field] : [];
     if (!subject || !contacts.some((contact) => contact.value === subject.value && contact.from === subject.from && contact.lane === subject.lane)) {
       throw new Error(`${entry.id}: contact subject is not backed by this company's provenance`);
     }
@@ -20223,7 +20424,7 @@ function feedbackSelection(places, ledger) {
   const exclusions = ledger.entries.filter((entry) => entry.kind !== "useful");
   const blocked = new Set(exclusions.map((entry) => entry.source.identity));
   const blockedIds = new Set(exclusions.map((entry) => entry.source.placeId));
-  return places.filter((place) => !blocked.has(identityOf(place)) && !blockedIds.has(place.id));
+  return places.filter((place2) => !blocked.has(identityOf(place2)) && !blockedIds.has(place2.id));
 }
 
 // src/cli.ts
@@ -21197,7 +21398,7 @@ var frBoamp = {
 };
 
 // src/tenders/ocds-sources.ts
-import { existsSync as existsSync15, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync3, renameSync as renameSync5, rmSync as rmSync9, statSync as statSync9, writeFileSync as writeFileSync10 } from "fs";
+import { existsSync as existsSync15, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync3, renameSync as renameSync5, rmSync as rmSync9, statSync as statSync10, writeFileSync as writeFileSync10 } from "fs";
 import { tmpdir as tmpdir4 } from "os";
 import { join as join9 } from "path";
 
@@ -21544,7 +21745,7 @@ async function readDeZip(path) {
 async function deDay(day, opts = {}) {
   const dir2 = join9(cacheDir(), "tenders", "de");
   const path = join9(dir2, `${day}.zip`);
-  if (opts.reuse && existsSync15(path) && statSync9(path).mtimeMs > Date.parse(`${day}T00:00:00Z`) + 2 * 864e5) {
+  if (opts.reuse && existsSync15(path) && statSync10(path).mtimeMs > Date.parse(`${day}T00:00:00Z`) + 2 * 864e5) {
     const cached = await readDeZip(path);
     if (cached.ok && cached.releases.length > 0) return cached;
   }
@@ -23998,10 +24199,10 @@ async function runScan(target, opts = {}) {
   markDeclaredObjectors(places, [...records, ...withheld.map((w) => ({ ...w, prospectingOptOut: true, prospectingOptOutBasis: "diffusion" }))]);
   const byKey = new Map(records.map((r) => [recordKey(r), r]));
   for (const { osmId, recordId } of alsoMatched) {
-    const place = poiPlaces.get(osmId);
+    const place2 = poiPlaces.get(osmId);
     const record2 = byKey.get(recordId);
-    if (!place || place.registry || record2?.prospectingOptOut !== true) continue;
-    place.objectingCompany ??= { connectorId: record2.connectorId, id: record2.id, basis: record2.prospectingOptOutBasis, how: "same-shopfront" };
+    if (!place2 || place2.registry || record2?.prospectingOptOut !== true) continue;
+    place2.objectingCompany ??= { connectorId: record2.connectorId, id: record2.id, basis: record2.prospectingOptOutBasis, how: "same-shopfront" };
   }
   let optedOut = [];
   if (!opts.includeOptedOut) {
@@ -24088,31 +24289,31 @@ function runBindsNoPeople(runDir) {
 function withoutOfficers(record2) {
   return record2.officers.length ? { ...record2, officers: [] } : record2;
 }
-function namesOn(place) {
-  const officers = (place.registry?.officers ?? []).flatMap(
+function namesOn(place2) {
+  const officers = (place2.registry?.officers ?? []).flatMap(
     (o) => o.denomination ? [] : [`${o.prenoms ?? ""} ${o.nom ?? ""}`, `${o.nom ?? ""} ${o.prenoms ?? ""}`]
   );
-  return [...place.contacts.people.map((p) => p.value), ...officers].map((n) => n.trim()).filter((n) => /\s/.test(n)).sort((a, b) => b.length - a.length);
+  return [...place2.contacts.people.map((p) => p.value), ...officers].map((n) => n.trim()).filter((n) => /\s/.test(n)).sort((a, b) => b.length - a.length);
 }
 function maskNames(text3, names) {
   return names.reduce((t, name) => t?.replace(new RegExp(name.split(/\s+/).map(escapeRegExp).join("\\s+"), "giu"), "[name removed]"), text3);
 }
-function withoutPeople(place) {
-  const names = namesOn(place);
+function withoutPeople(place2) {
+  const names = namesOn(place2);
   return {
-    ...place,
-    ...place.score ? { score: { ...place.score, why: maskNames(place.score.why, names), angle: maskNames(place.score.angle, names) } } : {},
-    registry: place.registry ? withoutOfficers(place.registry) : place.registry,
-    contacts: { ...place.contacts, people: [] }
+    ...place2,
+    ...place2.score ? { score: { ...place2.score, why: maskNames(place2.score.why, names), angle: maskNames(place2.score.angle, names) } } : {},
+    registry: place2.registry ? withoutOfficers(place2.registry) : place2.registry,
+    contacts: { ...place2.contacts, people: [] }
   };
 }
 function holdNoPeople(manifest, places) {
   if (!bindsNoPeople(manifest)) return 0;
   let removed = 0;
-  for (const place of places) {
-    removed += place.contacts.people.length + (place.registry?.officers.length ?? 0);
-    place.contacts.people = [];
-    if (place.registry) place.registry = withoutOfficers(place.registry);
+  for (const place2 of places) {
+    removed += place2.contacts.people.length + (place2.registry?.officers.length ?? 0);
+    place2.contacts.people = [];
+    if (place2.registry) place2.registry = withoutOfficers(place2.registry);
   }
   return removed;
 }
@@ -24228,17 +24429,17 @@ function needsConfirming(places) {
   const targets = places.filter((p) => !p.registry && Boolean(p.name?.trim()));
   return [...targets].sort((a, b) => (b.pages.length > 0 ? 1 : 0) - (a.pages.length > 0 ? 1 : 0));
 }
-function localityOf(place, fallback) {
-  return place.address.commune ?? place.address.codePostal ?? fallback;
+function localityOf(place2, fallback) {
+  return place2.address.commune ?? place2.address.codePostal ?? fallback;
 }
-function namesOf(place) {
-  const names = [place.osm?.name, place.name].filter((n) => Boolean(n?.trim()));
+function namesOf(place2) {
+  const names = [place2.osm?.name, place2.name].filter((n) => Boolean(n?.trim()));
   return [...new Set(names)];
 }
-function scoreLookup(place, rec) {
+function scoreLookup(place2, rec) {
   let best = 0;
   let matchedName;
-  for (const mine of namesOf(place)) {
+  for (const mine of namesOf(place2)) {
     for (const theirs of rec.names) {
       const s = nameSimilarity(mine, theirs);
       if (s > best) {
@@ -24247,7 +24448,7 @@ function scoreLookup(place, rec) {
       }
     }
   }
-  const postcodeAgrees = Boolean(place.address.codePostal && rec.address.codePostal && place.address.codePostal === rec.address.codePostal);
+  const postcodeAgrees = Boolean(place2.address.codePostal && rec.address.codePostal && place2.address.codePostal === rec.address.codePostal);
   return { score: postcodeAgrees ? Math.min(1, best + 0.1) : best, matchedName };
 }
 function localityWords(raw) {
@@ -24255,10 +24456,10 @@ function localityWords(raw) {
     foldAccents(raw ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
   );
 }
-function sameLocality(place, rec, town) {
+function sameLocality(place2, rec, town) {
   const compact = (raw) => (raw ?? "").replace(/\s+/g, "").toUpperCase();
   let comparable = false;
-  const myPostcode = compact(place.address.codePostal);
+  const myPostcode = compact(place2.address.codePostal);
   const theirPostcode = compact(rec.address.codePostal);
   if (myPostcode && theirPostcode && myPostcode === theirPostcode) return true;
   const theirs = localityWords(rec.address.commune);
@@ -24267,7 +24468,7 @@ function sameLocality(place, rec, town) {
     const [small, large] = mine.size <= theirs.size ? [mine, theirs] : [theirs, mine];
     return [...small].every((word) => large.has(word));
   };
-  const own = localityWords(place.address.commune);
+  const own = localityWords(place2.address.commune);
   if (own.size) {
     comparable = true;
     if (agrees(own)) return true;
@@ -24277,15 +24478,15 @@ function sameLocality(place, rec, town) {
   if (named2.length === 0) return comparable ? false : void 0;
   return named2.some(agrees);
 }
-function toCandidate3(place, rec, score, matchedName) {
+function toCandidate3(place2, rec, score, matchedName) {
   return {
-    osmId: place.id,
+    osmId: place2.id,
     connectorId: rec.connectorId,
     registryId: rec.establishmentId ?? rec.id,
     legalId: rec.establishmentId ? rec.id : void 0,
     registryName: rec.legalName ?? rec.names[0],
     matchedName,
-    osmName: place.name,
+    osmName: place2.name,
     score: Number(score.toFixed(4)),
     // A name lookup has no coordinates to reason about, and saying "0 m apart"
     // would be a claim rather than an absence. The parts a lookup cannot
@@ -24391,17 +24592,17 @@ async function runConfirm(runDir, places, opts = {}) {
     const reason = why.startsWith(`${connectorId}: `) ? why.slice(connectorId.length + 2) : why;
     note(`confirm: ${connectorId} failed to answer at least once (${reason}). What it was not asked is kept apart from what it did not find.`);
   };
-  for (const place of targets) {
+  for (const place2 of targets) {
     done++;
-    opts.onProgress?.(done, targets.length, place.name);
+    opts.onProgress?.(done, targets.length, place2.name);
     let attached;
     const found = [];
     const contradicted = /* @__PURE__ */ new Set();
     let anyAnswer = false;
-    const ownPages = place.website?.confidence === "corroborated" ? place.pages : [];
+    const ownPages = place2.website?.confidence === "corroborated" ? place2.pages : [];
     for (const pageId of ownPages) {
       if (attached) break;
-      const text3 = readPageText(runDir, join18(pageDirFor(place.id), `${pageId}.md`));
+      const text3 = readPageText(runDir, join18(pageDirFor(place2.id), `${pageId}.md`));
       if (!text3) continue;
       for (const id of extractLegalIds(text3, opts.countryCode, pageId)) {
         idsFound++;
@@ -24422,9 +24623,9 @@ async function runConfirm(runDir, places, opts = {}) {
           });
           continue;
         }
-        const { score } = scoreLookup(place, rec);
-        if (score < 0.3 && !sharesToken(place, rec)) {
-          note(`confirm: ${place.name} published ${id.value}, but the register returned "${rec.names[0]}" \u2014 not attached`);
+        const { score } = scoreLookup(place2, rec);
+        if (score < 0.3 && !sharesToken(place2, rec)) {
+          note(`confirm: ${place2.name} published ${id.value}, but the register returned "${rec.names[0]}" \u2014 not attached`);
           contradicted.add(`${id.kind}:${id.value}`);
           found.push({
             kind: id.kind,
@@ -24448,15 +24649,15 @@ async function runConfirm(runDir, places, opts = {}) {
         const existing = byValue.get(key);
         if (!existing || existing.status === "unverified" && f.status !== "unverified") byValue.set(key, f);
       }
-      place.legalIds = [...byValue.values()];
-      outcome.attested += place.legalIds.filter((f) => f.status !== "verified" && !contradicted.has(`${f.kind}:${f.value}`)).length;
+      place2.legalIds = [...byValue.values()];
+      outcome.attested += place2.legalIds.filter((f) => f.status !== "verified" && !contradicted.has(`${f.kind}:${f.value}`)).length;
     }
     if (!attached) {
       const query = {
-        names: namesOf(place),
+        names: namesOf(place2),
         countryCode: opts.countryCode ?? "",
-        locality: localityOf(place, opts.town),
-        postcode: place.address.codePostal,
+        locality: localityOf(place2, opts.town),
+        postcode: place2.address.codePostal,
         limit: 5
       };
       for (const connector of selection.confirm) {
@@ -24473,30 +24674,30 @@ async function runConfirm(runDir, places, opts = {}) {
         let best;
         for (const rec of hits) {
           if (rec.status === "ceased") continue;
-          const { score, matchedName } = scoreLookup(place, rec);
-          const nearby2 = sameLocality(place, rec, opts.town);
+          const { score, matchedName } = scoreLookup(place2, rec);
+          const nearby2 = sameLocality(place2, rec, opts.town);
           if (!best || score > best.score || score === best.score && nearby2 === true && best.nearby !== true) best = { rec, score, matchedName, nearby: nearby2 };
         }
         if (!best) continue;
         if (best.score >= MERGE_HIGH && best.nearby === false) {
           const filedAt = [best.rec.address.codePostal, best.rec.address.commune].filter(Boolean).join(" ");
           note(
-            `confirm: ${place.name} resembles "${best.rec.legalName ?? best.rec.names[0]}" by name, but ${best.rec.connectorId} files it at ${filedAt} \u2014 not attached, left in MATCH.todo.json`
+            `confirm: ${place2.name} resembles "${best.rec.legalName ?? best.rec.names[0]}" by name, but ${best.rec.connectorId} files it at ${filedAt} \u2014 not attached, left in MATCH.todo.json`
           );
-          outcome.undecided.push(toCandidate3(place, kept(best.rec), best.score, best.matchedName));
+          outcome.undecided.push(toCandidate3(place2, kept(best.rec), best.score, best.matchedName));
         } else if (best.score >= MERGE_HIGH) {
           attached = { rec: best.rec, how: "name-lookup" };
         } else if (best.score >= MERGE_LOW) {
-          outcome.undecided.push(toCandidate3(place, kept(best.rec), best.score, best.matchedName));
+          outcome.undecided.push(toCandidate3(place2, kept(best.rec), best.score, best.matchedName));
         }
       }
     }
     if (attached) {
       attached.rec = kept(attached.rec);
-      place.registry = attached.rec;
-      place.registryEvidence = { mode: "confirm", how: attached.how, from: attached.from, legalId: attached.legalId };
-      place.sources = [.../* @__PURE__ */ new Set([...place.sources, "registry"])];
-      place.address = { ...attached.rec.address, ...Object.fromEntries(Object.entries(place.address).filter(([, v]) => v !== void 0 && v !== "")) };
+      place2.registry = attached.rec;
+      place2.registryEvidence = { mode: "confirm", how: attached.how, from: attached.from, legalId: attached.legalId };
+      place2.sources = [.../* @__PURE__ */ new Set([...place2.sources, "registry"])];
+      place2.address = { ...attached.rec.address, ...Object.fromEntries(Object.entries(place2.address).filter(([, v]) => v !== void 0 && v !== "")) };
       outcome.records.push(attached.rec);
       usedConnectors.add(attached.rec.connectorId);
       if (attached.how === "verified-id") outcome.verified++;
@@ -24526,8 +24727,8 @@ async function runConfirm(runDir, places, opts = {}) {
   );
   return outcome;
 }
-function sharesToken(place, rec) {
-  const mine = new Set([...tokenSet(normalizeName(place.name))].filter((t) => t.length >= 4));
+function sharesToken(place2, rec) {
+  const mine = new Set([...tokenSet(normalizeName(place2.name))].filter((t) => t.length >= 4));
   if (mine.size === 0) return false;
   for (const theirs of rec.names) {
     for (const t of tokenSet(normalizeName(theirs))) if (t.length >= 4 && mine.has(t)) return true;
@@ -25149,14 +25350,14 @@ function pickByRole(urls, roles, countryCode) {
   }
   return best;
 }
-async function enrichOne(runDir, place, store, opts) {
-  const home = place.website.url;
+async function enrichOne(runDir, place2, store, opts) {
+  const home = place2.website.url;
   const fetched = [];
   const boards = [];
   const robots = await fetchRobots(home, { authorizeUrl: publicUrlAuthorizer() }).catch(() => void 0);
   const allowed = (url) => robots ? isAllowed(robots, url) : true;
   const sitemap = await readSitemap(home);
-  const homeOutcome = await fetchPage2(runDir, place.id, home, "home", store, { keepHtml: true });
+  const homeOutcome = await fetchPage2(runDir, place2.id, home, "home", store, { keepHtml: true });
   if (!homeOutcome.ok) {
     return {
       pages: [],
@@ -25185,7 +25386,7 @@ async function enrichOne(runDir, place, store, opts) {
       }
       if (inventory.includes(url) || !allowed(url)) continue;
       tried++;
-      const outcome = await fetchPage2(runDir, place.id, url, "legal", store, { keepHtml: true });
+      const outcome = await fetchPage2(runDir, place2.id, url, "legal", store, { keepHtml: true });
       if (!outcome.ok) continue;
       if (roleOf(outcome.page.record.url) === "home") break;
       fetched.push(outcome.page);
@@ -25199,7 +25400,7 @@ async function enrichOne(runDir, place, store, opts) {
   for (const [role, url] of picked) {
     if (spent3 >= budget) break;
     if (!allowed(url)) continue;
-    const outcome = await fetchPage2(runDir, place.id, url, role, store, { keepHtml: true });
+    const outcome = await fetchPage2(runDir, place2.id, url, role, store, { keepHtml: true });
     spent3++;
     if (outcome.ok) {
       fetched.push(outcome.page);
@@ -25210,27 +25411,27 @@ async function enrichOne(runDir, place, store, opts) {
   const uniqueBoards = uniqueBy(boards, (b) => `${b.provider}:${b.token}`);
   const jobs = opts.tier === 2 ? await fetchAllBoards(uniqueBoards) : [];
   for (const page2 of fetched) {
-    place.contacts.emails.push(...extractEmails(page2.text, page2.html ?? "", page2.record.id));
-    place.contacts.phones.push(...extractPhones(page2.html ?? "", page2.record.id));
-    place.contacts.socials.push(...extractSocials(page2.html ?? "", page2.record.id));
-    place.contacts.people.push(...peopleFrom(page2.text, page2.record.id, { countryCode: opts.countryCode, companyName: place.name, town: opts.town }));
+    place2.contacts.emails.push(...extractEmails(page2.text, page2.html ?? "", page2.record.id));
+    place2.contacts.phones.push(...extractPhones(page2.html ?? "", page2.record.id));
+    place2.contacts.socials.push(...extractSocials(page2.html ?? "", page2.record.id));
+    place2.contacts.people.push(...peopleFrom(page2.text, page2.record.id, { countryCode: opts.countryCode, companyName: place2.name, town: opts.town }));
   }
-  place.contacts.emails = uniqueBy(
-    place.contacts.emails.sort((a, b) => Number(b.lane === "web") - Number(a.lane === "web")),
+  place2.contacts.emails = uniqueBy(
+    place2.contacts.emails.sort((a, b) => Number(b.lane === "web") - Number(a.lane === "web")),
     (e) => e.value
   );
-  place.contacts.phones = uniqueBy(
-    place.contacts.phones.sort((a, b) => Number(b.lane === "web") - Number(a.lane === "web")),
+  place2.contacts.phones = uniqueBy(
+    place2.contacts.phones.sort((a, b) => Number(b.lane === "web") - Number(a.lane === "web")),
     (p) => p.value
   );
-  place.contacts.socials = uniqueBy(
-    place.contacts.socials.sort((a, b) => Number(b.lane === "web") - Number(a.lane === "web")),
+  place2.contacts.socials = uniqueBy(
+    place2.contacts.socials.sort((a, b) => Number(b.lane === "web") - Number(a.lane === "web")),
     (s) => s.value
   );
-  place.contacts.people = uniqueBy(place.contacts.people, (p) => p.value.toLowerCase());
-  place.jobs = jobs;
-  place.pages = [.../* @__PURE__ */ new Set([...place.pages, ...fetched.map((f) => f.record.id)])];
-  place.signals = buildSignals({
+  place2.contacts.people = uniqueBy(place2.contacts.people, (p) => p.value.toLowerCase());
+  place2.jobs = jobs;
+  place2.pages = [.../* @__PURE__ */ new Set([...place2.pages, ...fetched.map((f) => f.record.id)])];
+  place2.signals = buildSignals({
     pages: fetched.map((f) => ({ record: f.record, text: f.text, html: f.html })),
     jobs,
     atsProviders: uniqueBoards.map((b) => b.provider),
@@ -25274,8 +25475,8 @@ async function runEnrich(runDir, places, store, opts) {
   }
   note(`enrich: tier ${opts.tier} over ${targets.length} site(s)`);
   let done = 0;
-  await mapLimit(targets, opts.concurrency ?? 4, async (place) => {
-    const result = await enrichOne(runDir, place, store, opts).catch((e) => ({
+  await mapLimit(targets, opts.concurrency ?? 4, async (place2) => {
+    const result = await enrichOne(runDir, place2, store, opts).catch((e) => ({
       pages: [],
       jobs: 0,
       reachable: false,
@@ -25283,18 +25484,18 @@ async function runEnrich(runDir, places, store, opts) {
       error: e instanceof Error ? e.message : String(e)
     }));
     done++;
-    opts.onProgress?.(done, targets.length, place.name);
+    opts.onProgress?.(done, targets.length, place2.name);
     if (!result.reachable && result.why === "failed") {
       outcome.unreachable++;
       note(
-        `enrich: ${place.name} \u2014 reading ${place.website?.url} failed (${"error" in result ? result.error : "unknown error"}). This says nothing about whether the site is up.`
+        `enrich: ${place2.name} \u2014 reading ${place2.website?.url} failed (${"error" in result ? result.error : "unknown error"}). This says nothing about whether the site is up.`
       );
       return;
     }
     if (!result.reachable && result.why === "not-public") {
       outcome.refused++;
       note(
-        `enrich: ${place.name} \u2014 ${place.website?.url} was not requested: ${"refusal" in result ? result.refusal : "its address is not a public one"}. Only public http(s) hosts are fetched.`
+        `enrich: ${place2.name} \u2014 ${place2.website?.url} was not requested: ${"refusal" in result ? result.refusal : "its address is not a public one"}. Only public http(s) hosts are fetched.`
       );
       return;
     }
@@ -25302,12 +25503,12 @@ async function runEnrich(runDir, places, store, opts) {
       outcome.unreachable++;
       if (result.why === "no-readable-text") {
         outcome.jsOnly++;
-        note(`enrich: ${place.name} \u2014 ${place.website?.url} answers but serves no readable text (a JavaScript-only page). The site exists; we cannot read it.`);
+        note(`enrich: ${place2.name} \u2014 ${place2.website?.url} answers but serves no readable text (a JavaScript-only page). The site exists; we cannot read it.`);
       } else if (result.why === "refused") {
-        note(`enrich: ${place.name} \u2014 ${place.website?.url} turned the request away. Nothing was read, so nothing is known about the page.`);
+        note(`enrich: ${place2.name} \u2014 ${place2.website?.url} turned the request away. Nothing was read, so nothing is known about the page.`);
       }
-      place.signals = {
-        ...place.signals ?? {
+      place2.signals = {
+        ...place2.signals ?? {
           hasWebsite: true,
           pageCount: 0,
           openRoles: 0,
@@ -25347,21 +25548,21 @@ function persistEnrich(runDir, places, tier, outcome) {
 // src/skip.ts
 var SKIP_REASONS = ["chain", "unnamed", "public", "vacant"];
 var PUBLIC_OPERATORS = /* @__PURE__ */ new Set(["public", "government"]);
-function isUnnamed(place) {
-  if (place.registry?.legalName?.trim() || place.registry?.tradingNames?.some((n) => n.trim())) return false;
-  if (place.registry?.id || place.registry?.establishmentId) return false;
-  const name = place.name?.trim();
+function isUnnamed(place2) {
+  if (place2.registry?.legalName?.trim() || place2.registry?.tradingNames?.some((n) => n.trim())) return false;
+  if (place2.registry?.id || place2.registry?.establishmentId) return false;
+  const name = place2.name?.trim();
   if (!name) return true;
-  if (place.category && name === place.category) return true;
-  return Boolean(place.osm) && name === place.osm?.id;
+  if (place2.category && name === place2.category) return true;
+  return Boolean(place2.osm) && name === place2.osm?.id;
 }
-function skipReasonsFor(place) {
+function skipReasonsFor(place2) {
   const reasons = [];
-  const tags = place.osm?.tags ?? {};
+  const tags = place2.osm?.tags ?? {};
   if (tags.brand || tags["brand:wikidata"]) reasons.push("chain");
-  if (isUnnamed(place)) reasons.push("unnamed");
+  if (isUnnamed(place2)) reasons.push("unnamed");
   const operatorType = tags["operator:type"]?.toLowerCase();
-  const registry = place.registry;
+  const registry = place2.registry;
   const filedPublic = Boolean(registry?.legalForm && connectorById(registry.connectorId)?.legalFormIsPublic?.(registry.legalForm));
   if (operatorType && PUBLIC_OPERATORS.has(operatorType) || filedPublic) reasons.push("public");
   const vacant = tags.shop === "vacant" || tags.office === "vacant" || tags.disused === "yes" || // `disused:` and `abandoned:` prefix a feature that is GONE. `was:` does
@@ -25376,13 +25577,13 @@ function partitionSkipped(places, reasons) {
   const kept = [];
   const skipped = /* @__PURE__ */ new Map();
   const counts = {};
-  for (const place of places) {
-    const hits = skipReasonsFor(place).filter((r) => wanted.has(r));
+  for (const place2 of places) {
+    const hits = skipReasonsFor(place2).filter((r) => wanted.has(r));
     if (!hits.length) {
-      kept.push(place);
+      kept.push(place2);
       continue;
     }
-    skipped.set(place.id, hits);
+    skipped.set(place2.id, hits);
     for (const r of hits) counts[r] = (counts[r] ?? 0) + 1;
   }
   return { kept, skipped, counts };
@@ -25567,21 +25768,21 @@ function hostIs2(host, listed) {
   if (listed.endsWith(".")) return host.startsWith(listed) || host.includes(`.${listed}`);
   return host === listed || host.endsWith(`.${listed}`);
 }
-function queriesFor(place, fallbackTown, countryCode, perPlace = DEFAULT_QUERIES_PER_PLACE) {
-  const town = place.address.commune ?? place.address.codePostal ?? fallbackTown ?? "";
+function queriesFor(place2, fallbackTown, countryCode, perPlace = DEFAULT_QUERIES_PER_PLACE) {
+  const town = place2.address.commune ?? place2.address.codePostal ?? fallbackTown ?? "";
   const names = /* @__PURE__ */ new Set();
-  if (place.osm?.name) names.add(place.osm.name);
-  for (const n of namesOf2(place)) names.add(n);
+  if (place2.osm?.name) names.add(place2.osm.name);
+  for (const n of namesOf2(place2)) names.add(n);
   const queries = [];
   for (const n of names) {
     queries.push(town ? `${n} ${town}` : n);
   }
-  const legalId = place.registry?.establishmentId ?? place.registry?.id;
+  const legalId = place2.registry?.establishmentId ?? place2.registry?.id;
   if (legalId) queries.push(`"${legalId}"`);
   const firstName = [...names][0];
-  const street = place.address.libelleVoie;
+  const street = place2.address.libelleVoie;
   if (street && firstName) {
-    const numero = place.address.numero ? `${place.address.numero} ` : "";
+    const numero = place2.address.numero ? `${place2.address.numero} ` : "";
     queries.push(`${firstName} ${numero}${street}${town ? ` ${town}` : ""}`.trim());
   }
   if (!legalId && firstName) {
@@ -25614,8 +25815,8 @@ function searchLocaleFor(countryCode, lang) {
   };
   return byCountry[cc];
 }
-function namesOf2(place) {
-  const rec = place.registry;
+function namesOf2(place2) {
+  const rec = place2.registry;
   if (!rec) return [];
   const out2 = [];
   const first = rec.tradingNames?.[0];
@@ -25623,8 +25824,8 @@ function namesOf2(place) {
   if (rec.legalName) out2.push(rec.legalName.replace(/\s*\([^)]*\)/g, "").trim());
   return out2.filter(Boolean);
 }
-function addressKey(place) {
-  const a = place.address;
+function addressKey(place2) {
+  const a = place2.address;
   if (!a.libelleVoie || !a.codePostal) return "";
   return `${a.numero ?? ""}|${foldAccents(a.libelleVoie).toUpperCase().trim()}|${a.codePostal}`;
 }
@@ -25636,13 +25837,13 @@ function sharedAddressesIn(places) {
   }
   return new Set([...seen].filter(([, n]) => n > 1).map(([key]) => key));
 }
-function corroborate(place, pageText, pageTitle, sharedAddresses = /* @__PURE__ */ new Set(), countryCode) {
+function corroborate(place2, pageText, pageTitle, sharedAddresses = /* @__PURE__ */ new Set(), countryCode) {
   const haystack = foldAccents(`${pageTitle ?? ""}
 ${pageText}`).toLowerCase();
   const digits = haystack.replace(/[^0-9]/g, "");
   const evidence = [];
-  const legalUnitId = place.registry?.id;
-  const establishmentId = place.registry?.establishmentId;
+  const legalUnitId = place2.registry?.id;
+  const establishmentId = place2.registry?.establishmentId;
   const carries = (id) => {
     if (!id) return false;
     const bare3 = id.replace(/\s+/g, "");
@@ -25651,16 +25852,16 @@ ${pageText}`).toLowerCase();
   };
   if (carries(establishmentId)) evidence.push(`registration ${establishmentId} on the page`);
   else if (carries(legalUnitId)) evidence.push(`registration ${legalUnitId} on the page`);
-  const street = place.address.libelleVoie;
-  const postcode = place.address.codePostal;
-  if (street && postcode && !sharedAddresses.has(addressKey(place))) {
+  const street = place2.address.libelleVoie;
+  const postcode = place2.address.codePostal;
+  if (street && postcode && !sharedAddresses.has(addressKey(place2))) {
     const streetNorm = foldAccents(street).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const streetWords = streetNorm.split(" ").filter((w) => w.length > 3);
     const streetSeen = streetWords.length > 0 && streetWords.every((w) => haystack.includes(w));
     if (streetSeen && haystack.includes(postcode)) evidence.push(`address "${street} ${postcode}" on the page`);
   }
   const words = new Set(haystack.split(/[^a-z0-9]+/).filter(Boolean));
-  const candidateNames = [place.osm?.name, ...namesOf2(place)].filter((n) => Boolean(n));
+  const candidateNames = [place2.osm?.name, ...namesOf2(place2)].filter((n) => Boolean(n));
   for (const name of candidateNames) {
     const distinctive = [...tokenSet(normalizeName(name))].filter((t) => t.length >= 4);
     if (distinctive.length === 0) continue;
@@ -25677,7 +25878,7 @@ ${pageText}`).toLowerCase();
   }
   return { ok: true, evidence };
 }
-async function readLegalNotice(runDir, place, home, store, countryCode) {
+async function readLegalNotice(runDir, place2, home, store, countryCode) {
   const linked = pickByRole(sameOriginLinks(home.html ?? "", home.record.url), ["legal"], countryCode).get("legal");
   let url = linked && isLegalNotice(linked) ? linked : void 0;
   if (!url) {
@@ -25691,7 +25892,7 @@ async function readLegalNotice(runDir, place, home, store, countryCode) {
   if (!url || url === home.record.url) return void 0;
   const robots = await fetchRobots(home.record.url, { authorizeUrl: publicUrlAuthorizer() }).catch(() => void 0);
   if (robots && !isAllowed(robots, url)) return void 0;
-  const fetched = await fetchPage2(runDir, place.id, url, "legal", store);
+  const fetched = await fetchPage2(runDir, place2.id, url, "legal", store);
   if (!fetched.ok) return void 0;
   try {
     if (new URL(fetched.page.record.url).origin !== new URL(home.record.url).origin) return void 0;
@@ -25731,9 +25932,9 @@ function skipOutcomeFor(places, opts = {}) {
   if (!opts.skip?.length) return { kept: targets, skipped: /* @__PURE__ */ new Map(), counts: {} };
   return partitionSkipped(targets, opts.skip);
 }
-function nameOnHost(place, town) {
-  const local2 = /* @__PURE__ */ new Set([...tokenSet(normalizeName(town ?? "")), ...tokenSet(normalizeName(place.address.commune ?? ""))]);
-  const names = [place.osm?.name, ...namesOf2(place)].filter((n) => Boolean(n));
+function nameOnHost(place2, town) {
+  const local2 = /* @__PURE__ */ new Set([...tokenSet(normalizeName(town ?? "")), ...tokenSet(normalizeName(place2.address.commune ?? ""))]);
+  const names = [place2.osm?.name, ...namesOf2(place2)].filter((n) => Boolean(n));
   const tokens = [...new Set(names.flatMap((n) => [...tokenSet(normalizeName(n))]))].filter((t) => t.length >= 4 && !local2.has(t));
   return (url) => {
     if (tokens.length === 0) return false;
@@ -25747,10 +25948,10 @@ function nameOnHost(place, town) {
 }
 var MAX_FETCHED_CANDIDATES = 3;
 var MAX_SOCIAL_CANDIDATES = 5;
-function candidateUrlsFor(place, hits, countryCode, town) {
+function candidateUrlsFor(place2, hits, countryCode, town) {
   const urls = [];
-  if (place.website?.url) urls.push(place.website.url);
-  const carriesName = nameOnHost(place, town);
+  if (place2.website?.url) urls.push(place2.website.url);
+  const carriesName = nameOnHost(place2, town);
   const ranked2 = hits.map((h) => h.url);
   for (const url of ranked2.filter(carriesName)) urls.push(url);
   for (const url of ranked2) urls.push(url);
@@ -25788,8 +25989,8 @@ function groupHits(places, hits) {
     byPlace.set(h.placeId, list3);
   }
   const untagged = hits.filter((h) => !h.placeId);
-  for (const place of places) {
-    const names = [place.osm?.name, ...namesOf2(place)].filter((n) => Boolean(n));
+  for (const place2 of places) {
+    const names = [place2.osm?.name, ...namesOf2(place2)].filter((n) => Boolean(n));
     const tokens = names.flatMap((n) => [...tokenSet(normalizeName(n))].filter((t) => t.length >= 4));
     if (tokens.length === 0) continue;
     for (const h of untagged) {
@@ -25802,9 +26003,9 @@ function groupHits(places, hits) {
       } catch {
       }
       if (tokens.some((t) => words.has(t) || host !== "" && host.includes(t))) {
-        const list3 = byPlace.get(place.id) ?? [];
+        const list3 = byPlace.get(place2.id) ?? [];
         list3.push(h);
-        byPlace.set(place.id, list3);
+        byPlace.set(place2.id, list3);
       }
     }
   }
@@ -25847,14 +26048,14 @@ async function runResolve(runDir, places, store, opts = {}) {
   if (opts.webResults?.length) note(`resolve: ${opts.webResults.length} supplied web result(s) attributed to ${grouped.size} place(s)`);
   else note("resolve: no --web-results supplied; only OSM-declared sites and the keyless fallback will be tried");
   let done = 0;
-  for (const place of targets) {
+  for (const place2 of targets) {
     done++;
-    opts.onProgress?.(done, targets.length, place.name);
-    let hits = grouped.get(place.id) ?? [];
+    opts.onProgress?.(done, targets.length, place2.name);
+    let hits = grouped.get(place2.id) ?? [];
     if (hits.length === 0 && opts.useEngineSearch) {
-      hits = await keylessHits(queriesFor(place, opts.town, opts.countryCode, opts.queriesPerPlace), locale, engineNote);
+      hits = await keylessHits(queriesFor(place2, opts.town, opts.countryCode, opts.queriesPerPlace), locale, engineNote);
     }
-    const candidates2 = candidateUrlsFor(place, hits, opts.countryCode, opts.town);
+    const candidates2 = candidateUrlsFor(place2, hits, opts.countryCode, opts.town);
     if (candidates2.length === 0) {
       outcome.unchanged++;
       continue;
@@ -25865,21 +26066,21 @@ async function runResolve(runDir, places, store, opts = {}) {
       const kind = classifyHost(url, opts.countryCode);
       if (kind === "social") {
         const social = { value: url, from: "web", lane: "web", note: "found while resolving the website" };
-        const existing = place.contacts.socials.findIndex((item) => item.value === url);
+        const existing = place2.contacts.socials.findIndex((item) => item.value === url);
         if (existing === -1) {
-          place.contacts.socials.push(social);
+          place2.contacts.socials.push(social);
           outcome.socials++;
-        } else if (place.contacts.socials[existing].lane !== "web") {
-          place.contacts.socials[existing] = social;
+        } else if (place2.contacts.socials[existing].lane !== "web") {
+          place2.contacts.socials[existing] = social;
           outcome.socials++;
         }
         continue;
       }
       if (kind === "directory") continue;
-      const fetched = await fetchPage2(runDir, place.id, url, "home", store, { keepHtml: true });
+      const fetched = await fetchPage2(runDir, place2.id, url, "home", store, { keepHtml: true });
       if (!fetched.ok && fetched.reason === "not-public") {
         outcome.refused++;
-        note(`resolve: ${place.name} \u2014 ${url} was not requested: ${fetched.why}. Only public http(s) hosts are fetched.`);
+        note(`resolve: ${place2.name} \u2014 ${url} was not requested: ${fetched.why}. Only public http(s) hosts are fetched.`);
         continue;
       }
       if (!fetched.ok) {
@@ -25887,8 +26088,8 @@ async function runResolve(runDir, places, store, opts = {}) {
           outcome.unreadable++;
           continue;
         }
-        if (place.website?.confidence !== "unverified") {
-          place.website = {
+        if (place2.website?.confidence !== "unverified") {
+          place2.website = {
             url,
             confidence: "unverified",
             evidence: [`fetched HTTP ${fetched.status}, but the page carries ${fetched.chars} characters of text \u2014 a JavaScript-only site we cannot read`]
@@ -25899,41 +26100,41 @@ async function runResolve(runDir, places, store, opts = {}) {
         continue;
       }
       const page2 = fetched.page;
-      let check = corroborate(place, page2.text, page2.title, shared, opts.countryCode);
+      let check = corroborate(place2, page2.text, page2.title, shared, opts.countryCode);
       const cited = [page2.record.id];
-      const list3 = outcome.pages.get(place.id) ?? [];
+      const list3 = outcome.pages.get(place2.id) ?? [];
       list3.push(page2.record);
       if (!check.ok && !noticeTried) {
         noticeTried = true;
-        const notice = await readLegalNotice(runDir, place, page2, store, opts.countryCode);
+        const notice = await readLegalNotice(runDir, place2, page2, store, opts.countryCode);
         if (notice) {
           list3.push(notice.record);
-          const fromNotice = corroborate(place, notice.text, notice.title, shared, opts.countryCode);
+          const fromNotice = corroborate(place2, notice.text, notice.title, shared, opts.countryCode);
           if (fromNotice.ok) {
             cited.push(notice.record.id);
             check = { ok: true, evidence: fromNotice.evidence.map((e) => e.replace(/ on the page$/, ` on the legal notice ${notice.record.id}`)) };
           }
         }
       }
-      outcome.pages.set(place.id, list3);
-      place.pages = [.../* @__PURE__ */ new Set([...place.pages, ...list3.map((p) => p.id)])];
+      outcome.pages.set(place2.id, list3);
+      place2.pages = [.../* @__PURE__ */ new Set([...place2.pages, ...list3.map((p) => p.id)])];
       if (check.ok) {
-        place.website = { url: page2.record.url, confidence: "corroborated", evidence: [...cited, ...check.evidence] };
+        place2.website = { url: page2.record.url, confidence: "corroborated", evidence: [...cited, ...check.evidence] };
         outcome.corroborated++;
         settled = true;
         break;
       }
-      if (place.website?.confidence !== "unverified") {
-        place.website = { url: page2.record.url, confidence: "unverified", evidence: [page2.record.id, check.reason ?? "no corroboration"] };
+      if (place2.website?.confidence !== "unverified") {
+        place2.website = { url: page2.record.url, confidence: "unverified", evidence: [page2.record.id, check.reason ?? "no corroboration"] };
       }
       outcome.rejected++;
       settled = true;
     }
     if (!settled) outcome.unchanged++;
   }
-  for (const place of targets) {
-    place.webPresence = place.website?.confidence === "corroborated" ? "own-site" : place.contacts.socials.some((social) => social.lane === "web") ? "social-only" : "none";
-    if (place.webPresence === "social-only") outcome.socialOnly++;
+  for (const place2 of targets) {
+    place2.webPresence = place2.website?.confidence === "corroborated" ? "own-site" : place2.contacts.socials.some((social) => social.lane === "web") ? "social-only" : "none";
+    if (place2.webPresence === "social-only") outcome.socialOnly++;
   }
   note(
     `resolve: ${outcome.corroborated} corroborated, ${outcome.rejected} fetched but unverified, ${outcome.jsOnly} reachable but JavaScript-only, ${outcome.unreadable} candidate(s) refused or unreachable, ${outcome.socials} social profile(s), ${outcome.unchanged} left without a site` + (outcome.refused ? `, ${outcome.refused} candidate(s) not requested because their address is not a public one` : "")
@@ -25993,10 +26194,10 @@ function daysSince(iso3) {
   if (!Number.isFinite(t)) return void 0;
   return (Date.now() - t) / 864e5;
 }
-function scoreOf(place, weights = DEFAULT_WEIGHTS) {
+function scoreOf(place2, weights = DEFAULT_WEIGHTS) {
   const parts = {};
-  const s = place.signals;
-  if (place.website?.confidence === "corroborated") parts.hasSite = weights.hasSite;
+  const s = place2.signals;
+  if (place2.website?.confidence === "corroborated") parts.hasSite = weights.hasSite;
   if (s?.siteReachable) parts.siteWorks = weights.siteWorks;
   const age = daysSince(s?.lastContentAt);
   if (age !== void 0 && age <= FRESH_DAYS) parts.fresh = Math.round(weights.fresh * (1 - age / FRESH_DAYS));
@@ -26005,14 +26206,14 @@ function scoreOf(place, weights = DEFAULT_WEIGHTS) {
     parts.hiring = weights.hiring;
     parts.openRoles = Math.min(weights.perRole * 5, weights.perRole * (s.openRoles ?? 0));
   }
-  const floor = place.registry ? employeeFloor(place.registry) : void 0;
+  const floor = place2.registry ? employeeFloor(place2.registry) : void 0;
   if (floor !== void 0 && floor >= 0) {
     parts.size = Math.round(weights.size * Math.min(1, Math.log10(Math.max(1, floor) + 1) / 3));
   }
-  const ca = place.registry?.finances?.revenue;
+  const ca = place2.registry?.finances?.revenue;
   if (typeof ca === "number" && ca > 0) parts.revenue = Math.round(weights.revenue * Math.min(1, Math.log10(ca) / 8));
-  if (place.registry?.id) parts.registered = weights.registered;
-  const contactable = place.contacts.emails.length > 0 || place.contacts.phones.length > 0;
+  if (place2.registry?.id) parts.registered = weights.registered;
+  const contactable = place2.contacts.emails.length > 0 || place2.contacts.phones.length > 0;
   if (contactable) parts.contactable = weights.contactable;
   if (s?.hasEcommerce) parts.ecommerce = weights.ecommerce;
   if (s?.hasPricingPage) parts.pricing = weights.pricing;
@@ -26020,10 +26221,10 @@ function scoreOf(place, weights = DEFAULT_WEIGHTS) {
   if (s?.termMentions?.length) parts.termMatches = weights.termMatches;
   if ((s?.oldestOpenRoleDays ?? 0) >= 90) parts.staleRole = weights.staleRole;
   const total = Object.values(parts).reduce((n, v) => n + v, 0);
-  return { total, parts, fit: place.score?.fit, why: place.score?.why, angle: place.score?.angle };
+  return { total, parts, fit: place2.score?.fit, why: place2.score?.why, angle: place2.score?.angle };
 }
 function scoreAll(places, weights) {
-  for (const place of places) place.score = scoreOf(place, weights);
+  for (const place2 of places) place2.score = scoreOf(place2, weights);
 }
 var FIT_LEVELS = ["strong", "possible", "weak", "no"];
 function applyFit(places, verdicts) {
@@ -26036,12 +26237,12 @@ function applyFit(places, verdicts) {
       invalid.push(describeVerdict(v));
       continue;
     }
-    const place = byId.get(v.id);
-    if (!place) {
+    const place2 = byId.get(v.id);
+    if (!place2) {
       unknown.push(v.id);
       continue;
     }
-    place.score = { ...place.score ?? scoreOf(place), fit: v.fit, why: v.why, angle: v.angle };
+    place2.score = { ...place2.score ?? scoreOf(place2), fit: v.fit, why: v.why, angle: v.angle };
     applied++;
   }
   return { applied, unknown, invalid };
@@ -26136,11 +26337,11 @@ function parseMinFit(raw) {
   if (typeof raw === "string" && FIT_ORDER.includes(raw)) return raw;
   throw new UsageError(`--min-fit must be strong, possible or weak \u2014 got ${JSON.stringify(raw)}`);
 }
-function keep(place, opts) {
-  if (opts.minScore !== void 0 && (place.score?.total ?? 0) < opts.minScore) return false;
+function keep(place2, opts) {
+  if (opts.minScore !== void 0 && (place2.score?.total ?? 0) < opts.minScore) return false;
   if (opts.minFit) {
     const want = FIT_ORDER.indexOf(opts.minFit);
-    const got = place.score?.fit ? FIT_ORDER.indexOf(place.score.fit) : -1;
+    const got = place2.score?.fit ? FIT_ORDER.indexOf(place2.score.fit) : -1;
     if (got < want) return false;
   }
   return true;
@@ -26155,20 +26356,20 @@ function selectRows(places, opts = {}) {
 function toCsv(places, opts = {}) {
   const raw = { raw: opts.csvRaw === true };
   const rows = [csvRow(HEADER, raw)];
-  for (const place of ranked(selectRows(places, opts).rows)) {
-    const s = place.registry;
-    const sg = place.signals;
+  for (const place2 of ranked(selectRows(places, opts).rows)) {
+    const s = place2.registry;
+    const sg = place2.signals;
     const people = opts.noPeople ? "" : (s?.officers ?? []).map((d) => [d.denomination ?? [d.prenoms, d.nom].filter(Boolean).join(" "), d.qualite].filter(Boolean).join(" \u2014 ")).join(" | ");
     rows.push(
       csvRow(
         [
-          place.id,
-          place.name,
-          place.score?.total ?? 0,
-          place.score?.fit ?? "",
-          place.score?.why ?? "",
-          place.score?.angle ?? "",
-          place.category ?? "",
+          place2.id,
+          place2.name,
+          place2.score?.total ?? 0,
+          place2.score?.fit ?? "",
+          place2.score?.why ?? "",
+          place2.score?.angle ?? "",
+          place2.category ?? "",
           s?.connectorId ?? "",
           s?.activityCode ?? "",
           // The scheme travels with the code, always. NACE "D" and US SIC "D" are
@@ -26192,29 +26393,29 @@ function toCsv(places, opts = {}) {
           // How the register record got attached: swept with the territory, or
           // confirmed against an identifier read off the company's own site. Not
           // equally strong, so the CSV says which.
-          place.registryEvidence ? `${place.registryEvidence.mode}:${place.registryEvidence.how}` : "",
-          place.registry?.asOf ?? "",
+          place2.registryEvidence ? `${place2.registryEvidence.mode}:${place2.registryEvidence.how}` : "",
+          place2.registry?.asOf ?? "",
           s?.isHeadOffice ? "yes" : s ? "no" : "",
           s?.dateCreated ?? "",
-          streetLine(place.address),
-          place.address.codePostal ?? "",
-          place.address.commune ?? "",
-          place.address.codeCommune ?? "",
-          place.lat ?? "",
-          place.lon ?? "",
-          place.website?.url ?? "",
-          place.website?.confidence ?? "",
+          streetLine(place2.address),
+          place2.address.codePostal ?? "",
+          place2.address.commune ?? "",
+          place2.address.codeCommune ?? "",
+          place2.lat ?? "",
+          place2.lon ?? "",
+          place2.website?.url ?? "",
+          place2.website?.confidence ?? "",
           // Empty means discovery has not run for this row — NOT that it has no
           // presence. "none" is the measured absence; blank is silence.
-          place.webPresence ?? "",
-          place.contacts.emails.map((e) => e.value).join(" | "),
+          place2.webPresence ?? "",
+          place2.contacts.emails.map((e) => e.value).join(" | "),
           // The page each contact came from, in the same order as the column
           // beside it. A CRM row without this cannot be audited later.
-          place.contacts.emails.map((e) => e.from).join(" | "),
-          place.contacts.phones.map((p) => p.value).join(" | "),
-          place.contacts.phones.map((p) => p.from).join(" | "),
-          place.contacts.socials.map((x) => x.value).join(" | "),
-          place.contacts.socials.map((x) => x.from).join(" | "),
+          place2.contacts.emails.map((e) => e.from).join(" | "),
+          place2.contacts.phones.map((p) => p.value).join(" | "),
+          place2.contacts.phones.map((p) => p.from).join(" | "),
+          place2.contacts.socials.map((x) => x.value).join(" | "),
+          place2.contacts.socials.map((x) => x.from).join(" | "),
           people,
           // Three states, not two: an empty cell means a board was found and
           // could not be read, which is not the same as "no".
@@ -26230,10 +26431,10 @@ function toCsv(places, opts = {}) {
           sg?.atsProviders.join(" | ") ?? "",
           sg?.cms ?? "",
           sg?.lastContentAt ?? "",
-          place.pages.length,
-          place.sources.join("+"),
-          place.matchConfidence ?? "",
-          optOutOf(place)
+          place2.pages.length,
+          place2.sources.join("+"),
+          place2.matchConfidence ?? "",
+          optOutOf(place2)
         ],
         raw
       )
@@ -26300,8 +26501,8 @@ ${UNTRUSTED_END}`;
 }
 
 // src/dossier.ts
-function dossierPathFor(place) {
-  return join23("dossiers", `${idSegment(place.id)}.md`);
+function dossierPathFor(place2) {
+  return join23("dossiers", `${idSegment(place2.id)}.md`);
 }
 function syncDossierCount(runDir, places, manifest) {
   const onDisk = places.filter((p) => existsSync17(join23(runDir, dossierPathFor(p)))).length;
@@ -26314,34 +26515,34 @@ function fmtMoney(n, currency) {
   if (!currency) return new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(n);
   return new Intl.NumberFormat("en", { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
 }
-function factSheet(place) {
+function factSheet(place2) {
   const l = [];
-  l.push(`## ${place.name}`);
+  l.push(`## ${place2.name}`);
   l.push("");
-  l.push(`- id: \`${place.id}\``);
-  l.push(`- sources: ${place.sources.join(" + ")}${place.matchConfidence !== void 0 ? ` (match confidence ${place.matchConfidence})` : ""}`);
-  const a = place.address;
+  l.push(`- id: \`${place2.id}\``);
+  l.push(`- sources: ${place2.sources.join(" + ")}${place2.matchConfidence !== void 0 ? ` (match confidence ${place2.matchConfidence})` : ""}`);
+  const a = place2.address;
   const addr = streetLine(a);
   if (addr || a.commune) l.push(`- address: ${[addr, a.codePostal, a.commune].filter(Boolean).join(", ")}`);
-  if (place.category) l.push(`- category: ${place.category}`);
-  const optOut = optOutOf(place);
+  if (place2.category) l.push(`- category: ${place2.category}`);
+  const optOut = optOutOf(place2);
   if (optOut === "yes") l.push("- **OBJECTS TO PROSPECTING**: the register records it. Say so first, and do not propose an approach.");
   else
     l.push(
       `- objection to prospecting: ${optOut === "no" ? "none recorded in the register" : "unknown (no register said either way; do not write that there is none)"}`
     );
-  if (place.registry) {
-    const s = place.registry;
+  if (place2.registry) {
+    const s = place2.registry;
     const scheme = vocabularyOf(s.activityScheme);
     const schemeName = scheme.scheme === "none" ? s.connectorId : scheme.scheme.toUpperCase();
     l.push(`- register: ${s.connectorId}${s.sourceUrl ? ` \xB7 ${s.sourceUrl}` : ""}`);
     l.push(
       `- identifier: ${s.id}${s.establishmentId && s.establishmentId !== s.id ? ` \xB7 establishment ${s.establishmentId}` : ""}${s.isHeadOffice ? " (head office)" : ""}`
     );
-    if (s.legalName && s.legalName !== place.name) l.push(`- legal name: ${s.legalName}`);
+    if (s.legalName && s.legalName !== place2.name) l.push(`- legal name: ${s.legalName}`);
     if (s.legalForm) l.push(`- legal form: ${s.legalForm}`);
-    if (place.registryEvidence) {
-      const ev = place.registryEvidence;
+    if (place2.registryEvidence) {
+      const ev = place2.registryEvidence;
       l.push(`- how the register was matched: ${ev.mode} / ${ev.how}${ev.legalId ? ` (${ev.legalId}${ev.from ? ` read from [${ev.from}]` : ""})` : ""}`);
     }
     if (s.asOf) {
@@ -26374,9 +26575,9 @@ function factSheet(place) {
       );
     }
   }
-  if (place.website) l.push(`- website: ${place.website.url} (${place.website.confidence}; evidence: ${place.website.evidence.join(", ")})`);
+  if (place2.website) l.push(`- website: ${place2.website.url} (${place2.website.confidence}; evidence: ${place2.website.evidence.join(", ")})`);
   else l.push("- website: none found");
-  const sg = place.signals;
+  const sg = place2.signals;
   if (sg) {
     l.push(
       `- site signals: ${[
@@ -26400,27 +26601,27 @@ function factSheet(place) {
     );
   }
   for (const [label, items] of [
-    ["emails", place.contacts.emails],
-    ["phones", place.contacts.phones],
-    ["socials", place.contacts.socials]
+    ["emails", place2.contacts.emails],
+    ["phones", place2.contacts.phones],
+    ["socials", place2.contacts.socials]
   ]) {
     if (items.length) l.push(`- ${label}: ${items.map((i) => `${i.value} [${i.from}]`).join(", ")}`);
   }
-  if (place.contacts.people.length) {
-    l.push(`- people found on the site: ${place.contacts.people.map((p) => `${p.value}${p.role ? ` (${p.role})` : ""} [${p.from}]`).join(", ")}`);
+  if (place2.contacts.people.length) {
+    l.push(`- people found on the site: ${place2.contacts.people.map((p) => `${p.value}${p.role ? ` (${p.role})` : ""} [${p.from}]`).join(", ")}`);
   }
-  if (place.jobs.length) {
+  if (place2.jobs.length) {
     l.push("");
-    l.push(`### Open roles (${place.jobs.length}, read from the ${place.jobs[0].via} API)`);
-    for (const j of place.jobs.slice(0, 25)) {
+    l.push(`### Open roles (${place2.jobs.length}, read from the ${place2.jobs[0].via} API)`);
+    for (const j of place2.jobs.slice(0, 25)) {
       l.push(`- ${j.title}${j.location ? ` \u2014 ${j.location}` : ""}${j.department ? ` \xB7 ${j.department}` : ""}${j.url ? ` \xB7 ${j.url}` : ""}`);
     }
-    if (place.jobs.length > 25) l.push(`- \u2026and ${place.jobs.length - 25} more`);
+    if (place2.jobs.length > 25) l.push(`- \u2026and ${place2.jobs.length - 25} more`);
   }
-  if (place.score) {
+  if (place2.score) {
     l.push("");
     l.push(
-      `- measured score: ${place.score.total} (${Object.entries(place.score.parts).map(([k, v]) => `${k} ${v}`).join(", ")})`
+      `- measured score: ${place2.score.total} (${Object.entries(place2.score.parts).map(([k, v]) => `${k} ${v}`).join(", ")})`
     );
   }
   return l.join("\n");
@@ -26441,9 +26642,9 @@ mark it \`[M]\` \u2014 it is the one paragraph that is allowed to be unsourced.
 
 **Gaps.** What you could not establish, and why.
 `;
-function buildDossierPacket(runDir, place, manifest) {
+function buildDossierPacket(runDir, place2, manifest) {
   const parts = [];
-  parts.push(`# Grounding packet \u2014 ${place.name}`);
+  parts.push(`# Grounding packet \u2014 ${place2.name}`);
   parts.push("");
   parts.push("Open data, then the text fetched from the company's own site, which is written to");
   parts.push("persuade. Where the site contradicts the register, say so.");
@@ -26460,7 +26661,7 @@ function buildDossierPacket(runDir, place, manifest) {
   parts.push("");
   parts.push("---");
   parts.push("");
-  parts.push(fenceUntrusted(factSheet(place)));
+  parts.push(fenceUntrusted(factSheet(place2)));
   parts.push("");
   parts.push("---");
   parts.push("");
@@ -26470,24 +26671,24 @@ function buildDossierPacket(runDir, place, manifest) {
   parts.push(DOSSIER_TEMPLATE.trim());
   parts.push("```");
   parts.push("");
-  parts.push(`Save it to \`${dossierPathFor(place)}\` inside the run, then run \`ultraprospect check\`.`);
+  parts.push(`Save it to \`${dossierPathFor(place2)}\` inside the run, then run \`ultraprospect check\`.`);
   parts.push("");
   parts.push("---");
   parts.push("");
-  if (place.pages.length === 0) {
+  if (place2.pages.length === 0) {
     parts.push("## Pages");
     parts.push("");
     parts.push("None. No website was corroborated for this company, so there is nothing to cite");
     parts.push("beyond the open-data facts above. Do not fill the gap from memory \u2014 a dossier");
     parts.push("that says the site could not be found is correct; one that describes a site");
     parts.push("nobody fetched is not.");
-    return { place, markdown: parts.join("\n") + "\n" };
+    return { place: place2, markdown: parts.join("\n") + "\n" };
   }
-  parts.push(`## Pages (${place.pages.length})`);
+  parts.push(`## Pages (${place2.pages.length})`);
   parts.push("");
   const pages = [];
-  for (const id of place.pages) {
-    const rel = join23(pageDirFor(place.id), `${id}.md`);
+  for (const id of place2.pages) {
+    const rel = join23(pageDirFor(place2.id), `${id}.md`);
     const abs = join23(runDir, rel);
     if (!existsSync17(abs)) {
       parts.push(`### ${id} \u2014 MISSING (${rel})`);
@@ -26502,7 +26703,7 @@ function buildDossierPacket(runDir, place, manifest) {
     pages.push("");
   }
   if (pages.length > 0) parts.push(fenceUntrusted(pages.join("\n").trimEnd()), "");
-  return { place, markdown: parts.join("\n") + "\n" };
+  return { place: place2, markdown: parts.join("\n") + "\n" };
 }
 
 // src/check.ts
@@ -26584,12 +26785,12 @@ function runCheck(input) {
   };
   const pageText = /* @__PURE__ */ new Map();
   const pageOwners = /* @__PURE__ */ new Map();
-  for (const place of places) {
-    const dir2 = join24(runDir, pageDirFor(place.id));
-    for (const id of place.pages) {
+  for (const place2 of places) {
+    const dir2 = join24(runDir, pageDirFor(place2.id));
+    for (const id of place2.pages) {
       const file = join24(dir2, `${id}.md`);
       const owners = pageOwners.get(id) ?? /* @__PURE__ */ new Set();
-      owners.add(place.id);
+      owners.add(place2.id);
       pageOwners.set(id, owners);
       if (existsSync18(file)) pageText.set(id, readFileSync18(file, "utf8"));
     }
@@ -26612,14 +26813,14 @@ function runCheck(input) {
     }
     return stripped;
   };
-  const osmKeyOf = (place) => {
-    if (place.osm) return `${place.osm.osmType[0]}${place.osm.osmId}`;
-    return OSM_SOURCE.exec(place.id)?.[1];
+  const osmKeyOf = (place2) => {
+    if (place2.osm) return `${place2.osm.osmType[0]}${place2.osm.osmId}`;
+    return OSM_SOURCE.exec(place2.id)?.[1];
   };
-  const owns = (place, from) => {
+  const owns = (place2, from) => {
     const feature = OSM_SOURCE.exec(from);
-    if (feature) return osmKeyOf(place) === feature[1];
-    return place.pages.includes(from);
+    if (feature) return osmKeyOf(place2) === feature[1];
+    return place2.pages.includes(from);
   };
   const ownerOf = (from) => {
     const feature = OSM_SOURCE.exec(from);
@@ -26627,19 +26828,19 @@ function runCheck(input) {
     return owners.length > 0 ? owners.join(", ") : "no place in this run";
   };
   let contacts = 0;
-  for (const place of places) {
+  for (const place2 of places) {
     const items = [
-      ...place.contacts.emails.map((c) => ({ ...c, kind: "email" })),
-      ...place.contacts.phones.map((c) => ({ ...c, kind: "phone" })),
+      ...place2.contacts.emails.map((c) => ({ ...c, kind: "email" })),
+      ...place2.contacts.phones.map((c) => ({ ...c, kind: "phone" })),
       // Web-discovered social profiles cite the profile URL itself and have no
       // stored page extract. OSM-declared profiles do have a re-readable source
       // in osm.json, so they belong in this gate with the other OSM contacts.
-      ...place.contacts.socials.filter((c) => c.lane === "osm" || c.from === "osm" || c.from.startsWith("osm:")).map((c) => ({ ...c, kind: "social" })),
-      ...place.contacts.people.map((c) => ({ ...c, kind: "person" })),
+      ...place2.contacts.socials.filter((c) => c.lane === "osm" || c.from === "osm" || c.from.startsWith("osm:")).map((c) => ({ ...c, kind: "social" })),
+      ...place2.contacts.people.map((c) => ({ ...c, kind: "person" })),
       // A term mention is a quote from the company's own page, and it is about
       // to be used as a reason to call them. Same treatment as a contact:
       // findable in the page it cites, or it does not ship.
-      ...(place.signals?.termMentions ?? []).map((c) => ({ ...c, kind: "term mention" }))
+      ...(place2.signals?.termMentions ?? []).map((c) => ({ ...c, kind: "term mention" }))
     ];
     for (const item of items) {
       contacts++;
@@ -26651,16 +26852,16 @@ function runCheck(input) {
         if (!poi) {
           err(
             "contact-unsourced",
-            `${place.id} \xB7 ${item.kind} ${item.value}`,
+            `${place2.id} \xB7 ${item.kind} ${item.value}`,
             `claims to come from ${item.from}, which is not an OSM feature stored in this run's osm.json. A contact that cannot be re-read was not observed.`
           );
           continue;
         }
-        if (!owns(place, item.from)) {
+        if (!owns(place2, item.from)) {
           err(
             "contact-foreign",
-            `${place.id} \xB7 ${item.kind} ${item.value}`,
-            `is declared on ${item.from}, which is ${ownerOf(item.from)}, not ${place.id}. The value is real and re-readable \u2014 about another company. It must not ship on this row.`
+            `${place2.id} \xB7 ${item.kind} ${item.value}`,
+            `is declared on ${item.from}, which is ${ownerOf(item.from)}, not ${place2.id}. The value is real and re-readable \u2014 about another company. It must not ship on this row.`
           );
           continue;
         }
@@ -26670,7 +26871,7 @@ function runCheck(input) {
         if (!typed && !values.some((value) => value.value === item.value)) {
           err(
             "contact-not-on-page",
-            `${place.id} \xB7 ${item.kind} ${item.value}`,
+            `${place2.id} \xB7 ${item.kind} ${item.value}`,
             `does not appear in the contact tags of ${item.from} stored in osm.json. Either it was constructed, or the OSM feature changed before this run was recorded \u2014 both mean it must not ship.`
           );
         }
@@ -26680,36 +26881,36 @@ function runCheck(input) {
       if (!text3) {
         err(
           "contact-unsourced",
-          `${place.id} \xB7 ${item.kind} ${item.value}`,
+          `${place2.id} \xB7 ${item.kind} ${item.value}`,
           `claims to come from ${item.from}, which is not a stored page in this run. A contact that cannot be re-read was not observed.`
         );
         continue;
       }
-      if (!owns(place, item.from)) {
+      if (!owns(place2, item.from)) {
         err(
           "contact-foreign",
-          `${place.id} \xB7 ${item.kind} ${item.value}`,
-          `was read from ${item.from}, a page fetched for ${ownerOf(item.from)}, not for ${place.id}. The value is real and re-readable \u2014 about another company. It must not ship on this row.`
+          `${place2.id} \xB7 ${item.kind} ${item.value}`,
+          `was read from ${item.from}, a page fetched for ${ownerOf(item.from)}, not for ${place2.id}. The value is real and re-readable \u2014 about another company. It must not ship on this row.`
         );
         continue;
       }
       if (item.kind !== "phone" && !searchable(item.from, text3).includes(normalizeForSearch(item.value)) || !holdsWhole(item.kind, text3, item.value)) {
         err(
           "contact-not-on-page",
-          `${place.id} \xB7 ${item.kind} ${item.value}`,
+          `${place2.id} \xB7 ${item.kind} ${item.value}`,
           `does not appear in ${item.from}. Either it was constructed, or the page changed since it was read \u2014 both mean it must not ship.`
         );
       }
     }
   }
   let legalIds = 0;
-  for (const place of places) {
-    for (const id of place.legalIds ?? []) {
+  for (const place2 of places) {
+    for (const id of place2.legalIds ?? []) {
       legalIds++;
       if (!id.from) {
         err(
           "legal-id-unsourced",
-          `${place.id} \xB7 ${id.kind} ${id.value}`,
+          `${place2.id} \xB7 ${id.kind} ${id.value}`,
           "carries no page id, so it cannot be re-read. A registration nobody can check is not evidence."
         );
         continue;
@@ -26719,19 +26920,19 @@ function runCheck(input) {
         if (!match || !osmFeatures.has(match[1])) {
           err(
             "legal-id-unsourced",
-            `${place.id} \xB7 ${id.kind} ${id.value}`,
+            `${place2.id} \xB7 ${id.kind} ${id.value}`,
             `claims to come from ${id.from}, which is not an OSM feature stored in this run's osm.json.`
           );
-        } else if (!owns(place, id.from)) {
+        } else if (!owns(place2, id.from)) {
           err(
             "legal-id-foreign",
-            `${place.id} \xB7 ${id.kind} ${id.value}`,
-            `is declared on ${id.from}, which is ${ownerOf(id.from)}, not ${place.id}. A registration read off another company's feature is that company's identity, and the record attached to it here would be the wrong one.`
+            `${place2.id} \xB7 ${id.kind} ${id.value}`,
+            `is declared on ${id.from}, which is ${ownerOf(id.from)}, not ${place2.id}. A registration read off another company's feature is that company's identity, and the record attached to it here would be the wrong one.`
           );
         } else if (!osmCarriesIdentifier(id.from, id.value)) {
           err(
             "legal-id-not-on-page",
-            `${place.id} \xB7 ${id.kind} ${id.value}`,
+            `${place2.id} \xB7 ${id.kind} ${id.value}`,
             `does not appear in the ref:* tags of ${id.from} stored in osm.json. Either it was misread, or the OSM feature changed before this run was recorded \u2014 both mean the identity built on it must not ship.`
           );
         }
@@ -26739,14 +26940,14 @@ function runCheck(input) {
       }
       const text3 = pageText.get(id.from);
       if (!text3) {
-        err("legal-id-unsourced", `${place.id} \xB7 ${id.kind} ${id.value}`, `claims to come from ${id.from}, which is not a stored page in this run.`);
+        err("legal-id-unsourced", `${place2.id} \xB7 ${id.kind} ${id.value}`, `claims to come from ${id.from}, which is not a stored page in this run.`);
         continue;
       }
-      if (!owns(place, id.from)) {
+      if (!owns(place2, id.from)) {
         err(
           "legal-id-foreign",
-          `${place.id} \xB7 ${id.kind} ${id.value}`,
-          `was read from ${id.from}, a page fetched for ${ownerOf(id.from)}, not for ${place.id}. An identifier copied from another company's Impressum builds this row on that company's identity.`
+          `${place2.id} \xB7 ${id.kind} ${id.value}`,
+          `was read from ${id.from}, a page fetched for ${ownerOf(id.from)}, not for ${place2.id}. An identifier copied from another company's Impressum builds this row on that company's identity.`
         );
         continue;
       }
@@ -26754,21 +26955,21 @@ function runCheck(input) {
       if (!haystack.includes(stripLegalId(id.value))) {
         err(
           "legal-id-not-on-page",
-          `${place.id} \xB7 ${id.kind} ${id.value}`,
+          `${place2.id} \xB7 ${id.kind} ${id.value}`,
           `does not appear in ${id.from}. Either it was misread, or the page changed since \u2014 both mean the identity built on it must not ship.`
         );
       }
     }
   }
-  for (const place of places) {
-    const ev = place.registryEvidence;
+  for (const place2 of places) {
+    const ev = place2.registryEvidence;
     if (ev?.how !== "verified-id" && ev?.how !== "osm-identifier") continue;
-    const legalId = ev.legalId ? (place.legalIds ?? []).find((id) => id.value === ev.legalId) : void 0;
-    const connector = place.registry ? connectorById(place.registry.connectorId) : void 0;
+    const legalId = ev.legalId ? (place2.legalIds ?? []).find((id) => id.value === ev.legalId) : void 0;
+    const connector = place2.registry ? connectorById(place2.registry.connectorId) : void 0;
     const registryCarriesIdentifier = Boolean(
-      place.registry && legalId && connector?.osmRefKeys?.some((key) => {
+      place2.registry && legalId && connector?.osmRefKeys?.some((key) => {
         if (key.kind !== legalId.kind) return false;
-        const raw = key.level === "establishment" ? place.registry?.establishmentId : place.registry?.id;
+        const raw = key.level === "establishment" ? place2.registry?.establishmentId : place2.registry?.id;
         return raw !== void 0 && key.normalise(raw) === legalId.value;
       })
     );
@@ -26778,7 +26979,7 @@ function runCheck(input) {
     if (!backed) {
       err(
         "registry-evidence-unbacked",
-        `${place.id}`,
+        `${place2.id}`,
         `says its register record was attached from a published identifier, but the cited source does not carry that identifier.`
       );
     }
@@ -26789,8 +26990,8 @@ function runCheck(input) {
   let citations = 0;
   for (const file of files) {
     const rel = join24("dossiers", file);
-    const place = byDossierName.get(basename(file));
-    if (!place) {
+    const place2 = byDossierName.get(basename(file));
+    if (!place2) {
       err(
         "dossier-orphan",
         rel,
@@ -26799,8 +27000,8 @@ function runCheck(input) {
       continue;
     }
     const text3 = readFileSync18(join24(dossierDir, file), "utf8");
-    const owned = new Set(place.pages);
-    const asOf = place.registry?.asOf;
+    const owned = new Set(place2.pages);
+    const asOf = place2.registry?.asOf;
     if (asOf) {
       const year = asOf.slice(0, 4);
       const month = asOf.slice(0, 7);
@@ -26813,13 +27014,13 @@ function runCheck(input) {
         );
       }
     }
-    const observed = emailsIn([...place.pages.map((id) => pageText.get(id) ?? ""), JSON.stringify([place.contacts, place.osm, place.registry])].join("\n"));
+    const observed = emailsIn([...place2.pages.map((id) => pageText.get(id) ?? ""), JSON.stringify([place2.contacts, place2.osm, place2.registry])].join("\n"));
     for (const email of emailsIn(text3)) {
       if (observed.has(email)) continue;
       err(
         "dossier-contact-not-observed",
         `${rel} \xB7 ${email}`,
-        `appears on no page fetched for ${place.id} and in none of its records. Remove it: an address nobody published is a guess, and it gets written to.`
+        `appears on no page fetched for ${place2.id} and in none of its records. Remove it: an address nobody published is a guess, and it gets written to.`
       );
     }
     for (const m of text3.matchAll(citationRe())) {
@@ -26832,7 +27033,7 @@ function runCheck(input) {
           `no stored page has this id. check re-opens every citation, so this one was invented or the page was deleted.`
         );
       } else if (!owned.has(id)) {
-        err("citation-foreign", `${rel} \xB7 ${id}`, `belongs to ${ownerOf(id)}, not to ${place.id}. A dossier may only cite pages fetched for its own company.`);
+        err("citation-foreign", `${rel} \xB7 ${id}`, `belongs to ${ownerOf(id)}, not to ${place2.id}. A dossier may only cite pages fetched for its own company.`);
       }
     }
     for (const unit of factualParagraphs(text3)) {
@@ -26849,11 +27050,11 @@ function runCheck(input) {
   if (withSite > 0 && enriched < withSite) {
     warn("coverage-enrichment", "places.json", `${withSite} place(s) have a corroborated site but only ${enriched} were enriched.`);
   }
-  for (const place of places) {
-    if (place.signals?.siteReachable === false)
-      warn("site-unreachable", place.id, `${place.website?.url ?? "the site"} could not be fetched; its row rests on open data alone.`);
-    if (place.website?.confidence === "unverified") {
-      warn("website-unverified", place.id, `${place.website.url} was fetched but corroborated nothing. It is a candidate, not the company's site.`);
+  for (const place2 of places) {
+    if (place2.signals?.siteReachable === false)
+      warn("site-unreachable", place2.id, `${place2.website?.url ?? "the site"} could not be fetched; its row rests on open data alone.`);
+    if (place2.website?.confidence === "unverified") {
+      warn("website-unverified", place2.id, `${place2.website.url} was fetched but corroborated nothing. It is a candidate, not the company's site.`);
     }
   }
   return {
@@ -26993,18 +27194,18 @@ function excerpt(page2, value, pageId) {
   const tail = to < page2.body.length ? "\u2026" : "";
   return { ...meta, located: true, text: `${lead}${collapse3(page2.body.slice(from, to))}${tail}` };
 }
-function citationsOf(place) {
+function citationsOf(place2) {
   const out2 = [];
   const add2 = (pageId, value) => {
     if (pageId && /^(?:P\d+|osm:[nwr]\d+)$/.test(pageId)) out2.push({ pageId, value });
   };
-  for (const m of place.signals?.termMentions ?? []) add2(m.from, m.value);
-  for (const e of place.contacts.emails) add2(e.from, e.value);
-  for (const p of place.contacts.phones) add2(p.from, p.value);
-  for (const p of place.contacts.people) add2(p.from, p.value);
-  for (const s of place.contacts.socials) add2(s.from, s.value);
-  for (const id of place.legalIds ?? []) add2(id.from, id.value);
-  if (place.registryEvidence?.legalId) add2(place.registryEvidence.from, place.registryEvidence.legalId);
+  for (const m of place2.signals?.termMentions ?? []) add2(m.from, m.value);
+  for (const e of place2.contacts.emails) add2(e.from, e.value);
+  for (const p of place2.contacts.phones) add2(p.from, p.value);
+  for (const p of place2.contacts.people) add2(p.from, p.value);
+  for (const s of place2.contacts.socials) add2(s.from, s.value);
+  for (const id of place2.legalIds ?? []) add2(id.from, id.value);
+  if (place2.registryEvidence?.legalId) add2(place2.registryEvidence.from, place2.registryEvidence.legalId);
   const seen = /* @__PURE__ */ new Set();
   return out2.filter((c) => {
     const k = `${c.pageId}\0${c.value}`;
@@ -27018,25 +27219,25 @@ function collectEvidence(runDir, places) {
   const refs = /* @__PURE__ */ new Map();
   const parsed3 = /* @__PURE__ */ new Map();
   let budget = QUOTES_TOTAL;
-  for (const place of places) {
+  for (const place2 of places) {
     let placeQuotes = 0;
-    const citations = citationsOf(place);
+    const citations = citationsOf(place2);
     for (const { pageId, value } of citations) {
       const osm = /^osm:([nwr])(\d+)$/.exec(pageId);
       if (osm) {
         const featureType = osm[1] === "n" ? "node" : osm[1] === "w" ? "way" : "relation";
-        refs.set(pageKey(place.id, pageId), { url: `https://www.openstreetmap.org/${featureType}/${osm[2]}` });
+        refs.set(pageKey(place2.id, pageId), { url: `https://www.openstreetmap.org/${featureType}/${osm[2]}` });
         continue;
       }
-      const path = join25(runDir, pageDirFor(place.id), `${pageId}.md`);
+      const path = join25(runDir, pageDirFor(place2.id), `${pageId}.md`);
       if (!parsed3.has(path)) {
         parsed3.set(path, existsSync19(path) ? parsePage(readFileSync19(path, "utf8")) : void 0);
       }
       const page2 = parsed3.get(path);
       if (!page2) continue;
-      refs.set(pageKey(place.id, pageId), { url: page2.url, role: page2.role, fetchedAt: page2.fetchedAt });
+      refs.set(pageKey(place2.id, pageId), { url: page2.url, role: page2.role, fetchedAt: page2.fetchedAt });
       if (placeQuotes < QUOTES_PER_PLACE && budget > 0) {
-        quotes.set(quoteKey(place.id, pageId, value), excerpt(page2, value, pageId));
+        quotes.set(quoteKey(place2.id, pageId, value), excerpt(page2, value, pageId));
         placeQuotes++;
         budget--;
       }
@@ -27046,8 +27247,8 @@ function collectEvidence(runDir, places) {
 }
 
 // src/summary.ts
-function activityLabel(place) {
-  const rec = place.registry;
+function activityLabel(place2) {
+  const rec = place2.registry;
   const section2 = rec?.section;
   if (section2 && rec) {
     const vocabulary = vocabularyOf(rec.activityScheme);
@@ -27056,7 +27257,7 @@ function activityLabel(place) {
   }
   const administrative = rec?.national?.administrativeSic;
   if (typeof administrative === "string" && administrative) return `${administrative} (${rec.connectorId}, not an activity code)`;
-  const key = place.category?.split("=")[0];
+  const key = place2.category?.split("=")[0];
   return key ? `${key} (OSM tag)` : "unclassified";
 }
 function distribution(places) {
@@ -27267,11 +27468,11 @@ var collapse4 = (s) => s.replace(/\s+/g, " ").trim();
 function block(label, body) {
   return body ? `<div class="b"><dt>${esc(label)}</dt><dd>${body}</dd></div>` : "";
 }
-function cite(place, pageId, value, ev) {
+function cite(place2, pageId, value, ev) {
   if (!pageId) return "";
-  const quote = ev.quotes.get(quoteKey(place.id, pageId, value));
+  const quote = ev.quotes.get(quoteKey(place2.id, pageId, value));
   if (!quote) {
-    const ref = ev.pages.get(pageKey(place.id, pageId));
+    const ref = ev.pages.get(pageKey(place2.id, pageId));
     return ref?.url ? `<span class="src">${link(ref.url, `[${pageId}]`)}${ref.fetchedAt ? ` ${esc(ref.fetchedAt.slice(0, 10))}` : ""}</span>` : `<span class="src">[${esc(pageId)}]</span>`;
   }
   const head = [
@@ -27281,18 +27482,18 @@ function cite(place, pageId, value, ev) {
   ].filter(Boolean).join(" \xB7 ");
   return `<details class="q"><summary>[${esc(pageId)}]</summary><div class="qt${quote.located ? "" : " miss"}"><p class="src">${head}</p><p>${esc(quote.text)}</p></div></details>`;
 }
-function sourced(place, items, ev, href) {
+function sourced(place2, items, ev, href) {
   if (!items.length) return "";
   return items.map((c) => {
     const value = href ? `<a href="${esc(href(c.value))}">${esc(c.value)}</a>` : /^https?:\/\//i.test(c.value) ? link(c.value) : esc(c.value);
-    return `<span class="c">${value} ${cite(place, c.from, c.value, ev)}</span>`;
+    return `<span class="c">${value} ${cite(place2, c.from, c.value, ev)}</span>`;
   }).join("");
 }
-function sourcedQuoted(place, items, ev, href) {
-  return items.map((c) => `<span class="c"><a href="${esc(href(c.value))}">${esc(c.value)}</a> ${cite(place, c.from, c.value, ev)}</span>`).join("");
+function sourcedQuoted(place2, items, ev, href) {
+  return items.map((c) => `<span class="c"><a href="${esc(href(c.value))}">${esc(c.value)}</a> ${cite(place2, c.from, c.value, ev)}</span>`).join("");
 }
-function hiringLine(place) {
-  const sg = place.signals;
+function hiringLine(place2) {
+  const sg = place2.signals;
   if (!sg) return "";
   if (sg.isHiring === true) {
     return `<span class="c">hiring \u2014 <b>${sg.openRoles}</b> open role(s) via ${esc(sg.atsProviders.join(", ") || "the site")}</span>`;
@@ -27338,19 +27539,19 @@ function mdLite(markdown) {
   return out2.join("");
 }
 var bold = (s) => s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
-function scoreBreakdown(place) {
-  const parts = Object.entries(place.score?.parts ?? {}).filter(([, v]) => v > 0);
+function scoreBreakdown(place2) {
+  const parts = Object.entries(place2.score?.parts ?? {}).filter(([, v]) => v > 0);
   if (!parts.length) return "";
   const total = parts.reduce((n, [, v]) => n + v, 0);
   const bar = parts.map(([, v]) => `<i style="width:${(v / total * 100).toFixed(1)}%"></i>`).join("");
   const words = parts.map(([k, v]) => `<span class="c">${esc(SCORE_PART_LABELS[k] ?? k)} <b>${v}</b></span>`).join("");
-  return `<div class="bar">${bar}</div>${words}<span class="c">total <b>${place.score?.total ?? 0}</b></span>`;
+  return `<div class="bar">${bar}</div>${words}<span class="c">total <b>${place2.score?.total ?? 0}</b></span>`;
 }
-function siteBlock(place) {
-  const sg = place.signals;
+function siteBlock(place2) {
+  const sg = place2.signals;
   if (!sg) return "";
   const bits = [];
-  bits.push(`<span class="c">pages stored <b>${place.pages.length}</b></span>`);
+  bits.push(`<span class="c">pages stored <b>${place2.pages.length}</b></span>`);
   if (sg.lastContentAt) bits.push(`<span class="c">newest content <b>${esc(sg.lastContentAt.slice(0, 10))}</b></span>`);
   if (sg.sitemapUrls) bits.push(`<span class="c">sitemap <b>${sg.sitemapUrls}</b> urls</span>`);
   if (sg.cms) bits.push(`<span class="c">CMS <b>${esc(sg.cms)}</b></span>`);
@@ -27363,23 +27564,23 @@ function siteBlock(place) {
   if (sg.siteReachable === false) bits.push(`<span class="c warnc">the site did not respond</span>`);
   return bits.join("");
 }
-function legalIdBlock(place, ev) {
-  if (!place.legalIds?.length) return "";
-  return place.legalIds.map((x) => {
+function legalIdBlock(place2, ev) {
+  if (!place2.legalIds?.length) return "";
+  return place2.legalIds.map((x) => {
     const note = x.note ? ` \u2014 ${esc(x.note)}` : "";
     const who = x.authority ? ` (${esc(x.authority)})` : "";
-    return `<span class="c"><b>${esc(x.kind)} ${esc(x.value)}</b> <span class="tag ${esc(x.status)}">${esc(x.status)}</span>${who}${note}${x.from ? ` ${cite(place, x.from, x.value, ev)}` : ""}</span>`;
+    return `<span class="c"><b>${esc(x.kind)} ${esc(x.value)}</b> <span class="tag ${esc(x.status)}">${esc(x.status)}</span>${who}${note}${x.from ? ` ${cite(place2, x.from, x.value, ev)}` : ""}</span>`;
   }).join("");
 }
-function jobsBlock(place) {
-  if (!place.jobs.length) return "";
-  const rows = place.jobs.slice(0, 25).map((j) => {
+function jobsBlock(place2) {
+  if (!place2.jobs.length) return "";
+  const rows = place2.jobs.slice(0, 25).map((j) => {
     const where = [j.location, j.department, j.employmentType].filter(Boolean).join(" \xB7 ");
     const title = j.url ? link(j.url, j.title) : esc(j.title);
     const when = j.postedAt ? ` <span class="src">posted ${esc(j.postedAt.slice(0, 10))}</span>` : "";
     return `<li>${title}${where ? ` \u2014 ${esc(where)}` : ""}${when} <span class="src">via ${esc(j.via)}</span></li>`;
   }).join("");
-  const more = place.jobs.length > 25 ? `<li class="src">\u2026and ${place.jobs.length - 25} more</li>` : "";
+  const more = place2.jobs.length > 25 ? `<li class="src">\u2026and ${place2.jobs.length - 25} more</li>` : "";
   return `<ul class="jobs">${rows}${more}</ul>`;
 }
 function openingsSection(order) {
@@ -27401,30 +27602,30 @@ function openingsSection(order) {
 <ul class="jobs">${items}</ul>
 </section>`;
 }
-function answerBlock(place, brief, ev) {
+function answerBlock(place2, brief, ev) {
   if (!brief.asked) return "";
-  const mentions = place.signals?.termMentions ?? [];
-  const matched = place.signals?.matchedRoles ?? 0;
+  const mentions = place2.signals?.termMentions ?? [];
+  const matched = place2.signals?.matchedRoles ?? 0;
   const bits = [];
   if (mentions.length) {
     const distinct = new Set(mentions.map((m) => m.value.toLowerCase())).size;
     bits.push(`<p class="hit"><b>Yes \u2014 their own site uses the words you asked about.</b> ${distinct} of ${brief.terms.length} terms, verbatim:</p>`);
     bits.push(
       `<ul class="quotes">${mentions.slice(0, 10).map((m) => {
-        const quoted = ev.quotes.has(quoteKey(place.id, m.from, m.value));
+        const quoted = ev.quotes.has(quoteKey(place2.id, m.from, m.value));
         const fallback = !quoted && m.note ? `<br><span class="src">\u2026${esc(collapse4(m.note))}\u2026</span>` : "";
-        return `<li>\u201C<b>${esc(m.value)}</b>\u201D ${cite(place, m.from, m.value, ev)}${fallback}</li>`;
+        return `<li>\u201C<b>${esc(m.value)}</b>\u201D ${cite(place2, m.from, m.value, ev)}${fallback}</li>`;
       }).join("")}</ul>`
     );
-  } else if (brief.terms.length && place.signals) {
+  } else if (brief.terms.length && place2.signals) {
     bits.push(
-      `<p>None of the ${brief.terms.length} terms you asked about appears on the ${place.pages.length} page(s) read from their site. That is a miss on the pages we read, not proof they never use the word.</p>`
+      `<p>None of the ${brief.terms.length} terms you asked about appears on the ${place2.pages.length} page(s) read from their site. That is a miss on the pages we read, not proof they never use the word.</p>`
     );
   } else if (brief.terms.length) {
     bits.push(`<p>Their site has not been read, so the ${brief.terms.length} terms you asked about have not been looked for here at all.</p>`);
   }
   if (brief.roles.length) {
-    const sg = place.signals;
+    const sg = place2.signals;
     if (matched > 0) {
       const age = sg?.oldestOpenRoleDays !== void 0 ? `, the oldest open ${Math.round(sg.oldestOpenRoleDays)} days` : "";
       bits.push(`<p><b>${matched} of ${sg?.openRoles ?? matched} open roles match the titles you asked about</b>${age}. They are listed below.</p>`);
@@ -27436,34 +27637,34 @@ function answerBlock(place, brief, ev) {
   }
   return bits.join("");
 }
-function gapsBlock(place) {
-  if (!place.website && !place.signals && !place.registry && !place.contacts.emails.length && !place.contacts.phones.length) {
+function gapsBlock(place2) {
+  if (!place2.website && !place2.signals && !place2.registry && !place2.contacts.emails.length && !place2.contacts.phones.length) {
     return `<p class="src">Everything. This company is an OpenStreetMap point and nothing more: no website was found for it, so no page was read, no register record was attached and no contact was published. <code>resolve</code> then <code>enrich</code> is what fills this in.</p>`;
   }
   const gaps = [];
-  if (!place.website) gaps.push("no website found");
-  else if (place.website.confidence !== "corroborated") gaps.push(`website is ${place.website.confidence}, not proved to be theirs`);
-  if (!place.signals) gaps.push("their site was never read");
-  else if (place.signals.isHiring === void 0) gaps.push("a job board was found and could not be read, so hiring is unknown");
-  if (!place.registry) gaps.push("no register record was attached");
+  if (!place2.website) gaps.push("no website found");
+  else if (place2.website.confidence !== "corroborated") gaps.push(`website is ${place2.website.confidence}, not proved to be theirs`);
+  if (!place2.signals) gaps.push("their site was never read");
+  else if (place2.signals.isHiring === void 0) gaps.push("a job board was found and could not be read, so hiring is unknown");
+  if (!place2.registry) gaps.push("no register record was attached");
   else {
-    const s = place.registry;
+    const s = place2.registry;
     if (!s.sizeBand && s.employees === void 0 && !s.parent?.sizeBand) gaps.push("the register publishes no headcount");
     if (!s.finances?.revenue) gaps.push("no accounts filed, or the register does not publish them");
     if (!s.officers.length) gaps.push("the register names no officers");
     if (s.asOf) gaps.push(`the register record is from a ${s.asOf.slice(0, 4)} snapshot, not from asking the register today`);
   }
-  if (!place.contacts.emails.length && !place.contacts.phones.length) gaps.push("no published email or phone");
-  if (!place.score?.fit) gaps.push("nobody has judged them against your brief yet");
+  if (!place2.contacts.emails.length && !place2.contacts.phones.length) gaps.push("no published email or phone");
+  if (!place2.score?.fit) gaps.push("nobody has judged them against your brief yet");
   if (!gaps.length) return "";
   return `<ul class="gaps">${gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>`;
 }
-function whatTheyDo(place) {
+function whatTheyDo(place2) {
   const bits = [];
-  const s = place.registry;
-  if (s?.legalName && s.legalName !== place.name) bits.push(`<span class="c">legal name <b>${esc(s.legalName)}</b></span>`);
+  const s = place2.registry;
+  if (s?.legalName && s.legalName !== place2.name) bits.push(`<span class="c">legal name <b>${esc(s.legalName)}</b></span>`);
   if (s?.tradingNames?.length) bits.push(`<span class="c">also trades as <b>${esc(s.tradingNames.join(", "))}</b></span>`);
-  if (place.category) bits.push(`<span class="c">OSM <b>${esc(place.category)}</b></span>`);
+  if (place2.category) bits.push(`<span class="c">OSM <b>${esc(place2.category)}</b></span>`);
   if (s?.activityCode) bits.push(`<span class="c">activity <b>${esc(s.activityCode)}</b>${s.section ? ` (section ${esc(s.section)})` : ""}</span>`);
   if (s?.parent?.activityCode && s.parent.activityCode !== s.activityCode) {
     bits.push(`<span class="c">the company as a whole <b>${esc(s.parent.activityCode)}</b> \u2014 the register filters matched on this</span>`);
@@ -27474,8 +27675,8 @@ function whatTheyDo(place) {
   }
   return bits.join("");
 }
-function sizeAndShape(place, ev) {
-  const s = place.registry;
+function sizeAndShape(place2, ev) {
+  const s = place2.registry;
   if (!s) return "";
   const bits = [];
   if (s.legalForm) bits.push(`<span class="c">form <b>${esc(s.legalForm)}</b></span>`);
@@ -27495,51 +27696,51 @@ function sizeAndShape(place, ev) {
     const when = s.asOf ? ` <span class="src">as filed with ${esc(s.connectorId)}, ${esc(s.asOf.slice(0, 10))} \u2014 who held the post then, not necessarily now</span>` : ` <span class="src">as filed with ${esc(s.connectorId)}</span>`;
     bits.push(`<span class="c">officers ${esc(named2.join("; "))}${when}</span>`);
   }
-  if (place.registryEvidence) {
-    const ev2 = place.registryEvidence;
+  if (place2.registryEvidence) {
+    const ev2 = place2.registryEvidence;
     bits.push(
-      `<span class="c">attached <b>${esc(ev2.mode)} / ${esc(ev2.how)}</b>${ev2.legalId ? ` ${esc(ev2.legalId)}` : ""}${ev2.from ? ` ${cite(place, ev2.from, ev2.legalId ?? "", ev)}` : ""}</span>`
+      `<span class="c">attached <b>${esc(ev2.mode)} / ${esc(ev2.how)}</b>${ev2.legalId ? ` ${esc(ev2.legalId)}` : ""}${ev2.from ? ` ${cite(place2, ev2.from, ev2.legalId ?? "", ev)}` : ""}</span>`
     );
   }
   if (s.asOf) bits.push(`<span class="c warnc">as of ${esc(s.asOf)} \u2014 from a bulk snapshot, not from asking the register</span>`);
   return bits.join("");
 }
-function detail(place, columns, brief, ev, dossier) {
-  const hiring = hiringLine(place);
+function detail(place2, columns, brief, ev, dossier) {
+  const hiring = hiringLine(place2);
   const blocks = [
-    block("Answer", answerBlock(place, brief, ev)),
+    block("Answer", answerBlock(place2, brief, ev)),
     // A dossier somebody wrote outranks anything derived. Shown verbatim, and
     // labelled as written rather than measured.
     block("Written dossier", dossier ? `<div class="dossier">${mdLite(dossier)}</div>` : ""),
-    block("What they do", whatTheyDo(place)),
-    block("Size and shape", sizeAndShape(place, ev)),
-    block("Signals", [hiring, siteBlock(place)].filter(Boolean).join("")),
-    block(`Open roles (${place.jobs.length})`, jobsBlock(place)),
+    block("What they do", whatTheyDo(place2)),
+    block("Size and shape", sizeAndShape(place2, ev)),
+    block("Signals", [hiring, siteBlock(place2)].filter(Boolean).join("")),
+    block(`Open roles (${place2.jobs.length})`, jobsBlock(place2)),
     // The verdict: the only thing in the run a person wrote, verbatim, because a
     // judgement paraphrased by the tool carrying it is no longer that person's.
-    block("Angle", [place.score?.why ? `<p>${esc(place.score.why)}</p>` : "", place.score?.angle ? `<p><b>${esc(place.score.angle)}</b></p>` : ""].join("")),
-    block("Score", scoreBreakdown(place)),
+    block("Angle", [place2.score?.why ? `<p>${esc(place2.score.why)}</p>` : "", place2.score?.angle ? `<p><b>${esc(place2.score.angle)}</b></p>` : ""].join("")),
+    block("Score", scoreBreakdown(place2)),
     block(
       "Contacts",
       [
-        sourcedQuoted(place, place.contacts.emails, ev, (v) => `mailto:${v}`),
-        sourcedQuoted(place, place.contacts.phones, ev, (v) => `tel:${v.replace(/[^\d+]/g, "")}`),
-        sourced(place, place.contacts.socials, ev),
-        place.contacts.people.map((p) => `<span class="c">${esc(p.value)}${p.role ? ` \u2014 ${esc(p.role)}` : ""} ${cite(place, p.from, p.value, ev)}</span>`).join("")
+        sourcedQuoted(place2, place2.contacts.emails, ev, (v) => `mailto:${v}`),
+        sourcedQuoted(place2, place2.contacts.phones, ev, (v) => `tel:${v.replace(/[^\d+]/g, "")}`),
+        sourced(place2, place2.contacts.socials, ev),
+        place2.contacts.people.map((p) => `<span class="c">${esc(p.value)}${p.role ? ` \u2014 ${esc(p.role)}` : ""} ${cite(place2, p.from, p.value, ev)}</span>`).join("")
       ].join("")
     ),
-    block("Identifiers", legalIdBlock(place, ev)),
+    block("Identifiers", legalIdBlock(place2, ev)),
     block(
       "Where",
-      [streetLine(place.address), place.address.codePostal, place.address.commune, place.address.pays].filter(Boolean).map(esc).join(", ") + (typeof place.lat === "number" ? ` <span class="src">${place.lat.toFixed(5)}, ${place.lon?.toFixed(5)}</span>` : "")
+      [streetLine(place2.address), place2.address.codePostal, place2.address.commune, place2.address.pays].filter(Boolean).map(esc).join(", ") + (typeof place2.lat === "number" ? ` <span class="src">${place2.lat.toFixed(5)}, ${place2.lon?.toFixed(5)}</span>` : "")
     ),
-    block("Gaps", gapsBlock(place)),
+    block("Gaps", gapsBlock(place2)),
     block(
       "Provenance",
-      `<span class="c">id <b>${esc(place.id)}</b></span><span class="c">lanes <b>${esc(place.sources.join(" + "))}</b></span>` + (place.matchConfidence !== void 0 ? `<span class="c">match confidence <b>${place.matchConfidence}</b>${place.matchedBy ? ` on ${esc(place.matchedBy)}` : ""}</span>` : "") + (place.website ? `<span class="c">website <b>${esc(place.website.confidence)}</b> \u2014 ${esc(place.website.evidence.join(", "))}</span>` : "")
+      `<span class="c">id <b>${esc(place2.id)}</b></span><span class="c">lanes <b>${esc(place2.sources.join(" + "))}</b></span>` + (place2.matchConfidence !== void 0 ? `<span class="c">match confidence <b>${place2.matchConfidence}</b>${place2.matchedBy ? ` on ${esc(place2.matchedBy)}` : ""}</span>` : "") + (place2.website ? `<span class="c">website <b>${esc(place2.website.confidence)}</b> \u2014 ${esc(place2.website.evidence.join(", "))}</span>` : "")
     )
   ].filter(Boolean).join("");
-  return `<tr class="d" id="d${esc(place.id)}"><td colspan="${columns}"><dl>${blocks}</dl></td></tr>`;
+  return `<tr class="d" id="d${esc(place2.id)}"><td colspan="${columns}"><dl>${blocks}</dl></td></tr>`;
 }
 var FACETS = [
   // First, because it is the one facet that is about the caller's question
@@ -27888,11 +28089,11 @@ function optOutBanner(o, places) {
   ];
   return lines.length ? [...lines.flatMap((x, i) => i ? [">", x] : [x]), ""] : [];
 }
-function contactMark(place) {
-  return [place.contacts.emails.length ? "\u2709" : "", place.contacts.phones.length ? "\u260E" : ""].filter(Boolean).join(" ");
+function contactMark(place2) {
+  return [place2.contacts.emails.length ? "\u2709" : "", place2.contacts.phones.length ? "\u260E" : ""].filter(Boolean).join(" ");
 }
-function registerMark(place) {
-  const s = place.registry;
+function registerMark(place2) {
+  const s = place2.registry;
   if (!s) return "";
   return `${s.id} (${s.connectorId})`;
 }
@@ -28171,9 +28372,9 @@ ${manifest.licences.map((x) => `- ${x}`).join("\n")}
 }
 function readDossiers(runDir, places) {
   const out2 = /* @__PURE__ */ new Map();
-  for (const place of places) {
-    const path = join26(runDir, dossierPathFor(place));
-    if (existsSync20(path)) out2.set(place.id, readFileSync20(path, "utf8"));
+  for (const place2 of places) {
+    const path = join26(runDir, dossierPathFor(place2));
+    if (existsSync20(path)) out2.set(place2.id, readFileSync20(path, "utf8"));
   }
   return out2;
 }
@@ -30768,10 +30969,10 @@ function createAdapter() {
         case "ultraprospect_dossier": {
           const runDir = resolveRun(str3(args.run, "run"));
           const places = readPlaces(runDir);
-          const place = args.id ? places.find((p) => p.id === args.id) : ranked(places)[0];
-          if (!place) throw new ToolError(`no place with id "${String(args.id)}" in ${runDir}`);
-          if (args.factSheetOnly === true) return { text: fenceUntrusted(factSheet(place)) };
-          return { text: buildDossierPacket(runDir, place, requireManifest(runDir)).markdown };
+          const place2 = args.id ? places.find((p) => p.id === args.id) : ranked(places)[0];
+          if (!place2) throw new ToolError(`no place with id "${String(args.id)}" in ${runDir}`);
+          if (args.factSheetOnly === true) return { text: fenceUntrusted(factSheet(place2)) };
+          return { text: buildDossierPacket(runDir, place2, requireManifest(runDir)).markdown };
         }
         case "ultraprospect_check": {
           const runDir = resolveRun(str3(args.run, "run"));
@@ -32648,12 +32849,12 @@ async function cmdDossier(values, bools) {
     say(`next: ultraprospect dossier --run ${runDir} --id ${order[0]?.id ?? "<id>"}`);
     return EXIT_OK;
   }
-  const place = places.find((p) => p.id === values.id);
-  if (!place) throw new UsageError(`no place with id "${values.id}" in ${runDir}`);
-  const packet = buildDossierPacket(runDir, place, requireManifest(runDir));
+  const place2 = places.find((p) => p.id === values.id);
+  if (!place2) throw new UsageError(`no place with id "${values.id}" in ${runDir}`);
+  const packet = buildDossierPacket(runDir, place2, requireManifest(runDir));
   out(packet.markdown);
   say("");
-  say(`write your dossier to ${join35(runDir, dossierPathFor(place))}`);
+  say(`write your dossier to ${join35(runDir, dossierPathFor(place2))}`);
   say(`next: ultraprospect check --run ${runDir}`);
   return EXIT_OK;
 }
@@ -32735,7 +32936,7 @@ async function cmdFeedback(values) {
       jsonLine({
         schemaVersion: 1,
         entries: [],
-        subjects: places.map((place) => ({ source: feedbackSource(place), name: place.name, website: place.website, contacts: place.contacts }))
+        subjects: places.map((place2) => ({ source: feedbackSource(place2), name: place2.name, website: place2.website, contacts: place2.contacts }))
       })
     );
     say(`feedback: fill entries from the user's decisions, then import with feedback --run ${runDir} --apply <file>`);
