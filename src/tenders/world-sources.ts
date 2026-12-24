@@ -25,11 +25,20 @@ import { Readable } from "node:stream";
 import { awaitHostSlot, httpGet, httpJson } from "../engine.js";
 import { politeUa } from "../net.js";
 import { csvRecords } from "../snapshot.js";
-import type { Tender, TenderConnector } from "./types.js";
+import type { Tender, TenderConnector, TenderQuery } from "./types.js";
 import { dayFromDmy, dayOf, iso2, keepByQuery, money, natureOf, statusFromDeadline, plainText, today } from "./util.js";
 
 /** Why a lane is partial although its source was read to the end: more matched than `--limit` keeps. */
 const pastLimit = (matched: number, limit: number): string | undefined => (matched > limit ? `${matched} matched; kept --limit ${limit}` : undefined);
+
+/**
+ * One pass per keyword, for a source that reads several as "all of them".
+ *
+ * Measured on 2026-12-24: SECOP holds 71 851 processes for "software" and 315
+ * for "software aseo"; the World Bank 19 909 and 159. The keywords of a query
+ * are alternatives, as every other source reads them.
+ */
+const keywordPasses = (q: TenderQuery): (string | undefined)[] => (q.keywords.length ? [...new Set(q.keywords)] : [undefined]);
 
 async function getJson(url: string, headers?: Record<string, string>): Promise<{ ok: boolean; data?: any; error?: string; status?: number }> {
   await awaitHostSlot(url, 400);
@@ -213,25 +222,39 @@ export const usSam: TenderConnector = {
     if (!key) return { tenders: [], truncated: true, reason: this.availability().reason };
     const from = q.publishedFrom ?? new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
     const to = q.publishedTo ?? today();
-    const out: Tender[] = [];
-    let offset = 0;
+    const out = new Map<string, Tender>();
     let total: number | undefined;
-    while (out.length < q.limit) {
-      const p = new URLSearchParams({ api_key: key, postedFrom: mdy(from), postedTo: mdy(to), limit: "100", offset: String(offset) });
-      if (q.keywords.length) p.set("title", q.keywords[0]!);
-      const res = await getJson(`${SAM}?${p}`);
-      if (!res.ok) return { tenders: out, total, truncated: true, reason: `SAM.gov refused: ${(res.error ?? `HTTP ${res.status}`).replaceAll(key, "…")}` };
-      total = Number(res.data?.totalRecords) || total;
-      const rows: any[] = res.data?.opportunitiesData ?? [];
-      for (const o of rows) {
-        const t = samToTender(o);
-        if (t && keepByQuery(t, q)) out.push(t);
+    let read = 0;
+    let partial = false;
+    for (const keyword of keywordPasses(q)) {
+      let offset = 0;
+      let passTotal: number | undefined;
+      while (out.size < q.limit) {
+        const p = new URLSearchParams({ api_key: key, postedFrom: mdy(from), postedTo: mdy(to), limit: "100", offset: String(offset) });
+        if (keyword) p.set("title", keyword);
+        const res = await getJson(`${SAM}?${p}`);
+        if (!res.ok)
+          return {
+            tenders: [...out.values()],
+            total,
+            truncated: true,
+            reason: `SAM.gov refused: ${(res.error ?? `HTTP ${res.status}`).replaceAll(key, "…")}`,
+          };
+        passTotal = Number(res.data?.totalRecords) || 0;
+        const rows: any[] = res.data?.opportunitiesData ?? [];
+        for (const o of rows) {
+          const t = samToTender(o);
+          if (t && keepByQuery(t, q)) out.set(t.id, t);
+        }
+        offset += rows.length;
+        if (rows.length === 0 || offset >= passTotal) break;
       }
-      offset += rows.length;
-      if (rows.length === 0 || (total !== undefined && offset >= total)) break;
+      if (passTotal !== undefined) total = (total ?? 0) + passTotal;
+      read += offset;
+      if (passTotal === undefined || offset < passTotal) partial = true;
     }
-    const reason = total !== undefined && offset < total ? `SAM.gov reports ${total}; read ${offset}` : pastLimit(out.length, q.limit);
-    return { tenders: out.slice(0, q.limit), total, truncated: Boolean(reason), reason };
+    const reason = partial ? `SAM.gov reports ${total ?? "?"}; read ${read}` : pastLimit(out.size, q.limit);
+    return { tenders: [...out.values()].slice(0, q.limit), total, truncated: Boolean(reason), reason };
   },
   async canary() {
     if (!process.env[SAM_KEY_ENV]) return [{ name: "SAM.gov (needs a key)", ok: true, inconclusive: true, detail: `set ${SAM_KEY_ENV} to probe` }];
@@ -694,15 +717,24 @@ export const coSecop: TenderConnector = {
     if (q.publishedFrom) where.push(`fecha_de_publicacion_del >= '${q.publishedFrom}T00:00:00'`);
     if (q.kinds.length === 1 && q.kinds[0] === "award") where.push(`adjudicado = 'Si'`);
     if (q.kinds.length === 1 && q.kinds[0] === "call") where.push(`estado_de_apertura_del_proceso = 'Abierto'`);
-    const p = new URLSearchParams({ $limit: String(Math.min(1000, q.limit * 5)), $order: "fecha_de_publicacion_del DESC" });
-    if (where.length) p.set("$where", where.join(" AND "));
-    if (q.keywords.length) p.set("$q", q.keywords.join(" "));
-    const res = await getJson(`${SECOP}?${p}`);
-    if (!res.ok) return { tenders: [], truncated: true, reason: `SECOP refused: ${res.error ?? `HTTP ${res.status}`}` };
-    const rows: any[] = Array.isArray(res.data) ? res.data : [];
-    const kept = rows.map(secopToTender).filter((t): t is Tender => Boolean(t) && keepByQuery(t as Tender, q));
-    const reason = rows.length >= Math.min(1000, q.limit * 5) ? `SECOP answered a full page of ${rows.length}; more exist` : pastLimit(kept.length, q.limit);
-    return { tenders: kept.slice(0, q.limit), truncated: Boolean(reason), reason };
+    const size = Math.min(1000, q.limit * 5);
+    const kept = new Map<string, Tender>();
+    let full = 0;
+    for (const keyword of keywordPasses(q)) {
+      const p = new URLSearchParams({ $limit: String(size), $order: "fecha_de_publicacion_del DESC" });
+      if (where.length) p.set("$where", where.join(" AND "));
+      if (keyword) p.set("$q", keyword);
+      const res = await getJson(`${SECOP}?${p}`);
+      if (!res.ok) return { tenders: [...kept.values()].slice(0, q.limit), truncated: true, reason: `SECOP refused: ${res.error ?? `HTTP ${res.status}`}` };
+      const rows: any[] = Array.isArray(res.data) ? res.data : [];
+      if (rows.length >= size) full = rows.length;
+      for (const row of rows) {
+        const t = secopToTender(row);
+        if (t && keepByQuery(t, q)) kept.set(t.id, t);
+      }
+    }
+    const reason = full ? `SECOP answered a full page of ${full}; more exist` : pastLimit(kept.size, q.limit);
+    return { tenders: [...kept.values()].slice(0, q.limit), truncated: Boolean(reason), reason };
   },
   async canary() {
     const res = await getJson(`${SECOP}?$limit=3`);
@@ -823,22 +855,22 @@ export const wwWorldBank: TenderConnector = {
     // narrows 425 019 notices to Kenya's 7 250. Filtering the newest page of the
     // whole world after the fact found nothing for Kenya and reported nothing missing.
     const countries = q.countries.filter((c) => c !== "*");
-    const passes: (string | undefined)[] = countries.length ? countries : [undefined];
-    const out: Tender[] = [];
+    const passes = (countries.length ? countries : [undefined]).flatMap((cc) => keywordPasses(q).map((keyword) => ({ cc, keyword })));
+    const out = new Map<string, Tender>();
     let total = 0;
     let read = 0;
     let partial = false;
-    for (const cc of passes) {
+    for (const { cc, keyword } of passes) {
       let offset = 0;
       let passTotal: number | undefined;
       const budget = Math.min(1000, q.limit * 5);
       let older = false;
-      while (offset < budget && out.length < q.limit && !older) {
+      while (offset < budget && out.size < q.limit && !older) {
         const p = new URLSearchParams({ format: "json", rows: "100", os: String(offset), srt: "noticedate", order: "desc" });
-        if (q.keywords.length) p.set("qterm", q.keywords.join(" "));
+        if (keyword) p.set("qterm", keyword);
         if (cc) p.set("project_ctry_code", cc.toUpperCase());
         const res = await getJson(`${WB}?${p}`);
-        if (!res.ok) return { tenders: out, total, truncated: true, reason: `World Bank refused: ${res.error ?? `HTTP ${res.status}`}` };
+        if (!res.ok) return { tenders: [...out.values()], total, truncated: true, reason: `World Bank refused: ${res.error ?? `HTTP ${res.status}`}` };
         passTotal = Number(res.data?.total) || 0;
         const rows: any[] = res.data?.procnotices ?? [];
         offset += rows.length;
@@ -851,7 +883,7 @@ export const wwWorldBank: TenderConnector = {
             older = true;
             continue;
           }
-          if (keepByQuery(t, { ...q, countries: [] })) out.push(t);
+          if (keepByQuery(t, { ...q, countries: [] })) out.set(t.id, t);
         }
         if (rows.length === 0) break;
       }
@@ -861,8 +893,8 @@ export const wwWorldBank: TenderConnector = {
       // A pass the limit left no room for was never asked at all.
       if (!older && (passTotal === undefined || offset < passTotal)) partial = true;
     }
-    const reason = partial ? `World Bank holds ${total} for this query; read ${read}, newest first` : pastLimit(out.length, q.limit);
-    return { tenders: out.slice(0, q.limit), total, truncated: Boolean(reason), reason };
+    const reason = partial ? `World Bank holds ${total} for this query; read ${read}, newest first` : pastLimit(out.size, q.limit);
+    return { tenders: [...out.values()].slice(0, q.limit), total, truncated: Boolean(reason), reason };
   },
   async canary() {
     // Fifty, not three: about four notices in five are contract awards, which have

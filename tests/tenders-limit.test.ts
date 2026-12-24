@@ -56,3 +56,22 @@ describe("a source whose last page holds more than --limit", () => {
     expect(out.truncated).toBe(true);
   });
 });
+
+describe("a source that reads several keywords as all of them", () => {
+  it.each([
+    ["us-sam", usSam, "title", (word: string) => ({ totalRecords: 1, opportunitiesData: [{ noticeId: word, title: word }] })],
+    ["co-secop", coSecop, "$q", (word: string) => [{ id_del_proceso: word, nombre_del_procedimiento: word }]],
+    [
+      "ww-worldbank",
+      wwWorldBank,
+      "qterm",
+      (word: string) => ({ total: 1, procnotices: [{ id: word, notice_type: "Invitation for Bids", bid_description: word }] }),
+    ],
+  ] as const)("is asked for each of them: %s", async (_id, source, param, page) => {
+    vi.stubEnv("ULTRAPROSPECT_SAM_API_KEY", "k");
+    answer = (url) => page(new URL(url).searchParams.get(param) ?? "");
+    const out = await source.search({ ...all, keywords: ["software", "aseo"], kinds: ["call"], limit: 10 });
+    expect(out.tenders.map((t) => t.noticeId)).toEqual(["software", "aseo"]);
+    expect(out.truncated).toBe(false);
+  });
+});

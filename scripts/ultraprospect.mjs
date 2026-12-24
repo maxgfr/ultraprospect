@@ -21585,6 +21585,7 @@ var deOeffentlichevergabe = {
 // src/tenders/world-sources.ts
 import { Readable as Readable2 } from "stream";
 var pastLimit = (matched, limit) => matched > limit ? `${matched} matched; kept --limit ${limit}` : void 0;
+var keywordPasses = (q) => q.keywords.length ? [...new Set(q.keywords)] : [void 0];
 async function getJson2(url, headers) {
   await awaitHostSlot(url, 400);
   const res = await httpJson("GET", url, void 0, { timeoutMs: 45e3, retries: 1, userAgent: politeUa(), headers, maxBytes: 24 * 1024 * 1024 });
@@ -21744,25 +21745,39 @@ var usSam = {
     if (!key) return { tenders: [], truncated: true, reason: this.availability().reason };
     const from = q.publishedFrom ?? new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     const to = q.publishedTo ?? today();
-    const out2 = [];
-    let offset = 0;
+    const out2 = /* @__PURE__ */ new Map();
     let total;
-    while (out2.length < q.limit) {
-      const p = new URLSearchParams({ api_key: key, postedFrom: mdy(from), postedTo: mdy(to), limit: "100", offset: String(offset) });
-      if (q.keywords.length) p.set("title", q.keywords[0]);
-      const res = await getJson2(`${SAM}?${p}`);
-      if (!res.ok) return { tenders: out2, total, truncated: true, reason: `SAM.gov refused: ${(res.error ?? `HTTP ${res.status}`).replaceAll(key, "\u2026")}` };
-      total = Number(res.data?.totalRecords) || total;
-      const rows = res.data?.opportunitiesData ?? [];
-      for (const o of rows) {
-        const t = samToTender(o);
-        if (t && keepByQuery(t, q)) out2.push(t);
+    let read2 = 0;
+    let partial = false;
+    for (const keyword of keywordPasses(q)) {
+      let offset = 0;
+      let passTotal;
+      while (out2.size < q.limit) {
+        const p = new URLSearchParams({ api_key: key, postedFrom: mdy(from), postedTo: mdy(to), limit: "100", offset: String(offset) });
+        if (keyword) p.set("title", keyword);
+        const res = await getJson2(`${SAM}?${p}`);
+        if (!res.ok)
+          return {
+            tenders: [...out2.values()],
+            total,
+            truncated: true,
+            reason: `SAM.gov refused: ${(res.error ?? `HTTP ${res.status}`).replaceAll(key, "\u2026")}`
+          };
+        passTotal = Number(res.data?.totalRecords) || 0;
+        const rows = res.data?.opportunitiesData ?? [];
+        for (const o of rows) {
+          const t = samToTender(o);
+          if (t && keepByQuery(t, q)) out2.set(t.id, t);
+        }
+        offset += rows.length;
+        if (rows.length === 0 || offset >= passTotal) break;
       }
-      offset += rows.length;
-      if (rows.length === 0 || total !== void 0 && offset >= total) break;
+      if (passTotal !== void 0) total = (total ?? 0) + passTotal;
+      read2 += offset;
+      if (passTotal === void 0 || offset < passTotal) partial = true;
     }
-    const reason = total !== void 0 && offset < total ? `SAM.gov reports ${total}; read ${offset}` : pastLimit(out2.length, q.limit);
-    return { tenders: out2.slice(0, q.limit), total, truncated: Boolean(reason), reason };
+    const reason = partial ? `SAM.gov reports ${total ?? "?"}; read ${read2}` : pastLimit(out2.size, q.limit);
+    return { tenders: [...out2.values()].slice(0, q.limit), total, truncated: Boolean(reason), reason };
   },
   async canary() {
     if (!process.env[SAM_KEY_ENV]) return [{ name: "SAM.gov (needs a key)", ok: true, inconclusive: true, detail: `set ${SAM_KEY_ENV} to probe` }];
@@ -22187,15 +22202,24 @@ var coSecop = {
     if (q.publishedFrom) where.push(`fecha_de_publicacion_del >= '${q.publishedFrom}T00:00:00'`);
     if (q.kinds.length === 1 && q.kinds[0] === "award") where.push(`adjudicado = 'Si'`);
     if (q.kinds.length === 1 && q.kinds[0] === "call") where.push(`estado_de_apertura_del_proceso = 'Abierto'`);
-    const p = new URLSearchParams({ $limit: String(Math.min(1e3, q.limit * 5)), $order: "fecha_de_publicacion_del DESC" });
-    if (where.length) p.set("$where", where.join(" AND "));
-    if (q.keywords.length) p.set("$q", q.keywords.join(" "));
-    const res = await getJson2(`${SECOP}?${p}`);
-    if (!res.ok) return { tenders: [], truncated: true, reason: `SECOP refused: ${res.error ?? `HTTP ${res.status}`}` };
-    const rows = Array.isArray(res.data) ? res.data : [];
-    const kept = rows.map(secopToTender).filter((t) => Boolean(t) && keepByQuery(t, q));
-    const reason = rows.length >= Math.min(1e3, q.limit * 5) ? `SECOP answered a full page of ${rows.length}; more exist` : pastLimit(kept.length, q.limit);
-    return { tenders: kept.slice(0, q.limit), truncated: Boolean(reason), reason };
+    const size = Math.min(1e3, q.limit * 5);
+    const kept = /* @__PURE__ */ new Map();
+    let full = 0;
+    for (const keyword of keywordPasses(q)) {
+      const p = new URLSearchParams({ $limit: String(size), $order: "fecha_de_publicacion_del DESC" });
+      if (where.length) p.set("$where", where.join(" AND "));
+      if (keyword) p.set("$q", keyword);
+      const res = await getJson2(`${SECOP}?${p}`);
+      if (!res.ok) return { tenders: [...kept.values()].slice(0, q.limit), truncated: true, reason: `SECOP refused: ${res.error ?? `HTTP ${res.status}`}` };
+      const rows = Array.isArray(res.data) ? res.data : [];
+      if (rows.length >= size) full = rows.length;
+      for (const row2 of rows) {
+        const t = secopToTender(row2);
+        if (t && keepByQuery(t, q)) kept.set(t.id, t);
+      }
+    }
+    const reason = full ? `SECOP answered a full page of ${full}; more exist` : pastLimit(kept.size, q.limit);
+    return { tenders: [...kept.values()].slice(0, q.limit), truncated: Boolean(reason), reason };
   },
   async canary() {
     const res = await getJson2(`${SECOP}?$limit=3`);
@@ -22300,22 +22324,22 @@ var wwWorldBank = {
   availability: () => ({ available: true }),
   async search(q) {
     const countries = q.countries.filter((c) => c !== "*");
-    const passes = countries.length ? countries : [void 0];
-    const out2 = [];
+    const passes = (countries.length ? countries : [void 0]).flatMap((cc) => keywordPasses(q).map((keyword) => ({ cc, keyword })));
+    const out2 = /* @__PURE__ */ new Map();
     let total = 0;
     let read2 = 0;
     let partial = false;
-    for (const cc of passes) {
+    for (const { cc, keyword } of passes) {
       let offset = 0;
       let passTotal;
       const budget = Math.min(1e3, q.limit * 5);
       let older = false;
-      while (offset < budget && out2.length < q.limit && !older) {
+      while (offset < budget && out2.size < q.limit && !older) {
         const p = new URLSearchParams({ format: "json", rows: "100", os: String(offset), srt: "noticedate", order: "desc" });
-        if (q.keywords.length) p.set("qterm", q.keywords.join(" "));
+        if (keyword) p.set("qterm", keyword);
         if (cc) p.set("project_ctry_code", cc.toUpperCase());
         const res = await getJson2(`${WB}?${p}`);
-        if (!res.ok) return { tenders: out2, total, truncated: true, reason: `World Bank refused: ${res.error ?? `HTTP ${res.status}`}` };
+        if (!res.ok) return { tenders: [...out2.values()], total, truncated: true, reason: `World Bank refused: ${res.error ?? `HTTP ${res.status}`}` };
         passTotal = Number(res.data?.total) || 0;
         const rows = res.data?.procnotices ?? [];
         offset += rows.length;
@@ -22327,7 +22351,7 @@ var wwWorldBank = {
             older = true;
             continue;
           }
-          if (keepByQuery(t, { ...q, countries: [] })) out2.push(t);
+          if (keepByQuery(t, { ...q, countries: [] })) out2.set(t.id, t);
         }
         if (rows.length === 0) break;
       }
@@ -22335,8 +22359,8 @@ var wwWorldBank = {
       read2 += offset;
       if (!older && (passTotal === void 0 || offset < passTotal)) partial = true;
     }
-    const reason = partial ? `World Bank holds ${total} for this query; read ${read2}, newest first` : pastLimit(out2.length, q.limit);
-    return { tenders: out2.slice(0, q.limit), total, truncated: Boolean(reason), reason };
+    const reason = partial ? `World Bank holds ${total} for this query; read ${read2}, newest first` : pastLimit(out2.size, q.limit);
+    return { tenders: [...out2.values()].slice(0, q.limit), total, truncated: Boolean(reason), reason };
   },
   async canary() {
     const res = await getJson2(`${WB}?format=json&rows=50`);
