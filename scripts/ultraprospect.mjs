@@ -29387,8 +29387,9 @@ async function readNotice(runDir, t, store, opts = {}) {
   const pages = [...t.pages ?? []];
   const notes = [];
   const have2 = (url) => pages.some((p) => p.url === url);
-  if (!pages.some((p) => p.role === "notice" && p.extractor === "record")) {
-    pages.push(storePage(runDir, t, store, `Notice record ${t.noticeId}`, `record:${t.id}`, "notice", recordMarkdown(t), "record"));
+  const recordUrl = `record:${t.id}`;
+  if (!have2(recordUrl)) {
+    pages.push(storePage(runDir, t, store, `Notice record ${t.noticeId}`, recordUrl, "notice", recordMarkdown(t), "record"));
   }
   const noticeDocument = typeof t.national?.noticeDocument === "string" ? t.national.noticeDocument : void 0;
   let haveNoticeText = false;
@@ -29641,6 +29642,7 @@ function applyTenderVerdicts(tenders, input, now = /* @__PURE__ */ new Date()) {
   const byId = new Map(tenders.map((t) => [t.id, t]));
   const outcome = { applied: 0, merged: 0, unknown: [], invalid: [], expired: [], decidedPairs: [] };
   const drop = /* @__PURE__ */ new Set();
+  const mergedInto = /* @__PURE__ */ new Map();
   for (const raw of list3) {
     if (typeof raw !== "object" || raw === null) {
       outcome.invalid.push(`${String(raw)}: not a verdict`);
@@ -29662,7 +29664,10 @@ function applyTenderVerdicts(tenders, input, now = /* @__PURE__ */ new Date()) {
         const gone = byId.get(b);
         keep2.aliases = [.../* @__PURE__ */ new Set([...keep2.aliases, ...gone.aliases, gone.id])];
         keep2.national = { ...keep2.national, alsoPublishedAs: [...keep2.national?.alsoPublishedAs ?? [], gone.id], mergedBecause: v.why };
+        keep2.verdict ??= gone.verdict && { ...gone.verdict, id: keep2.id };
+        if (gone.pages?.length) keep2.pages = [...keep2.pages ?? [], ...gone.pages];
         drop.add(b);
+        mergedInto.set(b, a);
         outcome.merged += 1;
       }
       if (typeof v.same === "boolean") outcome.decidedPairs.push([a, b]);
@@ -29676,13 +29681,19 @@ function applyTenderVerdicts(tenders, input, now = /* @__PURE__ */ new Date()) {
       outcome.invalid.push(v.id);
       continue;
     }
-    const t = byId.get(v.id);
+    let id = v.id;
+    while (mergedInto.has(id)) id = mergedInto.get(id);
+    const t = byId.get(id);
+    if (id !== v.id && t.verdict) {
+      outcome.invalid.push(`${v.id}: merged into ${id}, which already carries a verdict`);
+      continue;
+    }
     if (v.decision === "go" && deadlinePassed(t.deadline, now)) {
       outcome.expired.push(v.id);
       continue;
     }
     t.verdict = {
-      id: v.id,
+      id,
       decision: v.decision,
       fit: v.fit,
       why: v.why.trim(),

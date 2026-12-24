@@ -70,6 +70,7 @@ export function applyTenderVerdicts(tenders: Tender[], input: unknown, now = new
   const byId = new Map(tenders.map((t) => [t.id, t]));
   const outcome: ApplyOutcome = { applied: 0, merged: 0, unknown: [], invalid: [], expired: [], decidedPairs: [] };
   const drop = new Set<string>();
+  const mergedInto = new Map<string, string>();
   for (const raw of list) {
     if (typeof raw !== "object" || raw === null) {
       outcome.invalid.push(`${String(raw)}: not a verdict`);
@@ -95,7 +96,11 @@ export function applyTenderVerdicts(tenders: Tender[], input: unknown, now = new
         const gone = byId.get(b)!;
         keep.aliases = [...new Set([...keep.aliases, ...gone.aliases, gone.id])];
         keep.national = { ...keep.national, alsoPublishedAs: [...((keep.national?.alsoPublishedAs as string[]) ?? []), gone.id], mergedBecause: v.why };
+        // What was judged and read under the other id stays with the survivor.
+        keep.verdict ??= gone.verdict && { ...gone.verdict, id: keep.id };
+        if (gone.pages?.length) keep.pages = [...(keep.pages ?? []), ...gone.pages];
         drop.add(b);
+        mergedInto.set(b, a);
         outcome.merged += 1;
       }
       if (typeof v.same === "boolean") outcome.decidedPairs.push([a, b]);
@@ -109,13 +114,19 @@ export function applyTenderVerdicts(tenders: Tender[], input: unknown, now = new
       outcome.invalid.push(v.id);
       continue;
     }
-    const t = byId.get(v.id)!;
+    let id = v.id;
+    while (mergedInto.has(id)) id = mergedInto.get(id)!;
+    const t = byId.get(id)!;
+    if (id !== v.id && t.verdict) {
+      outcome.invalid.push(`${v.id}: merged into ${id}, which already carries a verdict`);
+      continue;
+    }
     if (v.decision === "go" && deadlinePassed(t.deadline, now)) {
       outcome.expired.push(v.id);
       continue;
     }
     t.verdict = {
-      id: v.id,
+      id,
       decision: v.decision as BidDecision,
       fit: v.fit as TenderFit,
       why: v.why.trim(),

@@ -233,9 +233,11 @@ export async function readNotice(runDir: string, t: Tender, store: PageStore, op
   const notes: string[] = [];
   const have = (url: string) => pages.some((p) => p.url === url);
 
-  if (!pages.some((p) => p.role === "notice" && p.extractor === "record")) {
-    // Its own pseudo-URL, so the publisher's page at sourceUrl is still fetched.
-    pages.push(storePage(runDir, t, store, `Notice record ${t.noticeId}`, `record:${t.id}`, "notice", recordMarkdown(t), "record"));
+  // Its own pseudo-URL, so the publisher's page at sourceUrl is still fetched,
+  // and the record of a notice merged into this one is not taken for its own.
+  const recordUrl = `record:${t.id}`;
+  if (!have(recordUrl)) {
+    pages.push(storePage(runDir, t, store, `Notice record ${t.noticeId}`, recordUrl, "notice", recordMarkdown(t), "record"));
   }
   // A source may name a better rendering of the notice than its HTML page:
   // TED's PDF, in the buyer's language. Read it first, and the page only if not.

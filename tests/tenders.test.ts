@@ -491,6 +491,34 @@ describe("verdicts", () => {
     expect(outcome.merged).toBe(1);
   });
 
+  it("keeps the judgement and the pages of a notice merged into another", () => {
+    const go = (id: string) => ({ id, decision: "go", fit: "strong", why: `judged as ${id}` });
+    const merge = { pair: ["a", "b"], same: true, why: "same call" };
+    const page = {
+      id: "P7",
+      url: "https://buyer.example/b",
+      role: "notice",
+      title: "b",
+      fetchedAt: "",
+      extractor: "html",
+      chars: 9,
+      extract: "pages/b/P7.md",
+    } as const;
+    for (const list of [
+      [merge, go("b")],
+      [go("b"), merge],
+    ]) {
+      const { tenders, outcome } = applyTenderVerdicts([tender({ id: "a" }), tender({ id: "b", pages: [{ ...page }] })], list, NOW);
+      expect(tenders).toHaveLength(1);
+      expect(tenders[0]!.verdict).toMatchObject({ id: "a", decision: "go", why: "judged as b" });
+      expect(tenders[0]!.pages?.map((p) => p.id)).toEqual(["P7"]);
+      expect(outcome).toMatchObject({ applied: 1, merged: 1, invalid: [] });
+    }
+    const both = applyTenderVerdicts([tender({ id: "a" }), tender({ id: "b" })], [go("a"), merge, { ...go("b"), decision: "no-go" }], NOW);
+    expect(both.tenders[0]!.verdict).toMatchObject({ decision: "go", why: "judged as a" });
+    expect(both.outcome.invalid).toHaveLength(1);
+  });
+
   it("the worklist holds only calls still open or unknown, soonest first; go ranks first", () => {
     const todo = buildTendersTodo(
       [
