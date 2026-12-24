@@ -122,6 +122,29 @@ describe("TED", () => {
   });
 });
 
+describe("a TED award whose lists do not have the same length", () => {
+  const award = (over: object) => tedToTender({ "publication-number": "1-2026", "notice-type": "can-standard", "buyer-country": ["SVN"], ...over })!.awards;
+
+  it("gives no winner the identifier of another", () => {
+    // Lots won in turn by three companies, each identified once (902368-2026).
+    const got = award({
+      "winner-name": { slv: ["Alpha GmbH", "Alpha GmbH", "Beta d.o.o.", "Gamma GmbH"] },
+      "winner-identifier": ["DE205129407", "DE353087049", "44550933583"],
+      "winner-country": ["DEU", "DEU", "SVN"],
+    });
+    expect(got.map((a) => a.supplier.legalId)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(got.map((a) => a.supplier.country)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("gives its identifier to the one company that won every lot", () => {
+    const got = award({ "winner-name": { ces: ["Alpha a.s.", "Alpha a.s."] }, "winner-identifier": ["63078236"], "winner-country": ["CZE"] });
+    expect(got.map((a) => [a.supplier.legalId, a.supplier.country])).toEqual([
+      ["63078236", "cz"],
+      ["63078236", "cz"],
+    ]);
+  });
+});
+
 describe("BOAMP", () => {
   it("maps a live notice and reads the CPV out of its eForms payload", () => {
     const t = boampToTender(fx("boamp-call.json").results[0], NOW)!;

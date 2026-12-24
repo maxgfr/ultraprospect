@@ -20784,11 +20784,17 @@ function toTender(n, now = /* @__PURE__ */ new Date()) {
   const sizes = Array.isArray(n["winner-size"]) ? n["winner-size"] : [];
   const conclusion = firstArr(n["contract-conclusion-date"]);
   const months = durationMonths(firstArr(n["duration-period-value-lot"]), firstArr(n["duration-period-unit-lot"]));
+  const single = new Set(winners).size === 1 && winnerCountries.length <= 1 && sizes.length <= 1;
+  const ofWinner = (list3, i) => list3.length === winners.length ? list3[i] : single ? list3[0] : void 0;
   const awards = winners.map((name, i) => ({
-    supplier: { name, legalId: isRegistrationId(winnerIds[i]) ? winnerIds[i].trim() : void 0, country: iso2(winnerCountries[i]) },
+    supplier: {
+      name,
+      legalId: [ofWinner(winnerIds, i)].filter(isRegistrationId)[0]?.trim(),
+      country: iso2(ofWinner(winnerCountries, i))
+    },
     date: dayOf(Array.isArray(n["contract-conclusion-date"]) ? n["contract-conclusion-date"][i] : conclusion),
     durationMonths: months,
-    size: sizes[i]
+    size: ofWinner(sizes, i)
   }));
   const criteriaNames = allLang(n["award-criterion-name-lot"]);
   const weights = Array.isArray(n["award-criterion-number-weight-lot"]) ? n["award-criterion-number-weight-lot"] : [];

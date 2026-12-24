@@ -176,11 +176,21 @@ export function toTender(n: any, now = new Date()): Tender | undefined {
   const sizes: string[] = Array.isArray(n["winner-size"]) ? n["winner-size"] : [];
   const conclusion = firstArr(n["contract-conclusion-date"]);
   const months = durationMonths(firstArr(n["duration-period-value-lot"]), firstArr(n["duration-period-unit-lot"]));
+  // Names come one per award, identifiers, countries and sizes one per company,
+  // group members included. Measured on 235 notices: 43 with lists of different
+  // lengths. Position is then no evidence of whose identifier it is, unless one
+  // company won everything and is the only one described.
+  const single = new Set(winners).size === 1 && winnerCountries.length <= 1 && sizes.length <= 1;
+  const ofWinner = (list: string[], i: number) => (list.length === winners.length ? list[i] : single ? list[0] : undefined);
   const awards: TenderAward[] = winners.map((name, i) => ({
-    supplier: { name, legalId: isRegistrationId(winnerIds[i]) ? winnerIds[i]!.trim() : undefined, country: iso2(winnerCountries[i]) },
+    supplier: {
+      name,
+      legalId: [ofWinner(winnerIds, i)].filter(isRegistrationId)[0]?.trim(),
+      country: iso2(ofWinner(winnerCountries, i)),
+    },
     date: dayOf(Array.isArray(n["contract-conclusion-date"]) ? n["contract-conclusion-date"][i] : conclusion),
     durationMonths: months,
-    size: sizes[i],
+    size: ofWinner(sizes, i),
   }));
 
   const criteriaNames = allLang(n["award-criterion-name-lot"]);
