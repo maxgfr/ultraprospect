@@ -1,6 +1,10 @@
 // A contract's winner is checked against the register of ITS country, not the
 // buyer's: a German company that wins a French contract is in Germany's.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { emptyTenderManifest, writeTenders } from "../src/tenders/run.js";
 import type { Tender } from "../src/tenders/types.js";
 
 const asked: { country: string; id: unknown }[] = [];
@@ -21,7 +25,7 @@ vi.mock("../src/registry/index.js", async (importOriginal) => ({
 }));
 
 const { analyseAwards } = await import("../src/tenders/awards.js");
-const { confirmSuppliers } = await import("../src/tenders/commands.js");
+const { confirmSuppliers, runAwards } = await import("../src/tenders/commands.js");
 
 function award(id: string, supplier: { name: string; legalId: string; country?: string }): Tender {
   return {
@@ -73,5 +77,19 @@ describe("a supplier's country", () => {
       award("t2", { name: "Site B", legalId: "12345678909999", country: "fr" }),
     ]);
     expect(french.suppliers).toHaveLength(1);
+  });
+});
+
+describe("awards of one buyer", () => {
+  it("finds the buyer however its accents are written", async () => {
+    const run = mkdtempSync(join(tmpdir(), "ultraprospect-buyer-"));
+    try {
+      writeFileSync(join(run, "manifest.json"), JSON.stringify(emptyTenderManifest("t", {})));
+      writeTenders(run, [{ ...award("t1", { name: "Exemple", legalId: "123456789" }), buyer: { name: "METROPOLE DE ROUEN" } }]);
+      const { analysis } = await runAwards({ out: run, run, buyer: "Métropole de Rouen", confirm: false });
+      expect(analysis.rows).toHaveLength(1);
+    } finally {
+      rmSync(run, { recursive: true, force: true });
+    }
   });
 });

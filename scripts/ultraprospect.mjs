@@ -30185,8 +30185,9 @@ async function runAwards(input) {
   const { runDir, manifest, ...found } = input.run ? { runDir: input.run, manifest: requireTenderManifest(input.run), tenders: readTenders(input.run) } : await startTenders({ ...input, status: "awarded", since: input.since ?? "2y" });
   let tenders = found.tenders;
   if (input.buyer) {
-    const b = input.buyer.toLowerCase();
-    tenders = tenders.filter((t) => t.buyer.name.toLowerCase().includes(b));
+    const fold3 = (s) => foldAccents(s).toLowerCase();
+    const b = fold3(input.buyer);
+    tenders = tenders.filter((t) => fold3(t.buyer.name).includes(b));
   }
   const analysis = analyseAwards(tenders, { horizonMonths: input.horizonMonths });
   if (input.fixture && input.confirm !== false) input.onProgress?.("  winners not confirmed against their register: a replayed search stays offline.");

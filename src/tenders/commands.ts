@@ -32,6 +32,7 @@ import {
   writeTenders,
 } from "./run.js";
 import { NOT_RUN, recordFixture, runTenderSearch } from "./search.js";
+import { foldAccents } from "../util.js";
 import type { NoticeKind, Tender, TenderConnector, TenderLane, TenderQuery } from "./types.js";
 import { EU27, sinceToDate, today } from "./util.js";
 import { dedupeTenders, type DuplicatePair } from "./dedupe.js";
@@ -425,8 +426,9 @@ export async function runAwards(
     : await startTenders({ ...input, status: "awarded", since: input.since ?? "2y" });
   let tenders = found.tenders;
   if (input.buyer) {
-    const b = input.buyer.toLowerCase();
-    tenders = tenders.filter((t) => t.buyer.name.toLowerCase().includes(b));
+    const fold = (s: string) => foldAccents(s).toLowerCase();
+    const b = fold(input.buyer);
+    tenders = tenders.filter((t) => fold(t.buyer.name).includes(b));
   }
   const analysis = analyseAwards(tenders, { horizonMonths: input.horizonMonths });
   // A replay asks nobody anything, the registers included.
