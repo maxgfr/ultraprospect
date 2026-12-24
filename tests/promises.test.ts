@@ -426,6 +426,21 @@ describe("the deadline a bid states", () => {
     expect(verdict(line)).toEqual([]);
   });
 
+  it("is compared in the compliance table too, where other dates are left alone", () => {
+    const table = (row: string) => {
+      const run = tenderRun();
+      mkdirSync(join(run, "bids", "eu-ted_1-2027"), { recursive: true });
+      writeFileSync(join(run, "bids", "eu-ted_1-2027", "COMPLIANCE.md"), `| Requirement | Asked | Source |\n|---|---|---|\n${row}\n`);
+      const report = runTenderCheck({ runDir: run, tenders: [tender()], manifest: emptyTenderManifest("t", {}), now: new Date("2026-12-01T00:00:00Z") });
+      return report.errors.map((f) => f.rule).filter((r) => /deadline/.test(r));
+    };
+    expect(table("| Submission deadline | 2027-01-31 12:00 | [P1] |")).toEqual(["deadline-mismatch"]);
+    expect(table("| Date limite de remise des offres | 31/01/2027 | [P1] |")).toEqual(["deadline-mismatch"]);
+    expect(table("| Submission deadline | 2027-01-30 12:00 | [P1] |")).toEqual([]);
+    expect(table("| Bindefrist | 2027-04-30 | [P1] |")).toEqual([]);
+    expect(table("| Deadline for questions | 2027-01-15 | [P1] |")).toEqual([]);
+  });
+
   it("is not compared by hour when the notice publishes none", () => {
     expect(verdict("Submission deadline: 30/01/2027 at 17:00", { deadline: "2027-01-30+01:00" })).toEqual([]);
   });

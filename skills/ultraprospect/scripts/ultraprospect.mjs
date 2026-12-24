@@ -29110,6 +29110,7 @@ function momentsOn(line, order) {
   for (const m of line.matchAll(new RegExp(`(?<![\\d:T.-])${CLOCK}[^\\d\\n]{1,12}(${DAY})`, "gi"))) read2(m[6], m[1], m[2], m[3], m[4] ?? m[5]);
   return out2;
 }
+var SUBMISSION_DEADLINE = /((?:submission|tender|bid) deadline|closing date|date limite (?:de|d['’]) ?(?:remise|réception|dépôt|envoi)|date limite\s*\||angebotsfrist|plazo de presentación|scadenza)/i;
 var OTHER_DEADLINE = /(question|clarif|quer(?:y|ies)|visit|fragen|aclarac|chiariment|initial|original|previous|former|ancienne)[^.;\n]{0,24}$/i;
 var POSTPONED = /(extend|postpon|moved|report[ée]|prolong|prorog|prórrog|aplaz|verlängert|verschoben)/i;
 function deadlinesStated(line, order) {
@@ -29233,6 +29234,15 @@ function runTenderCheck(input) {
           );
         }
         if (!(t.pages ?? []).length) err("citation-unresolved", rel, "this notice has no stored pages at all: run `tender --id` before drafting.");
+      }
+      if (file === "COMPLIANCE.md" && t.deadline) {
+        const day = dayOf(t.deadline);
+        for (const [i, line] of text3.split("\n").entries()) {
+          if (!SUBMISSION_DEADLINE.test(line)) continue;
+          const stated = deadlinesStated(line, dateOrderFor(t.country));
+          if (stated.length && !stated.some((days) => days.includes(day)))
+            err("deadline-mismatch", `${rel}:${i + 1}`, `states ${stated.flat().join(", ")} as the deadline; the notice publishes ${t.deadline}.`);
+        }
       }
       for (const [i, line] of text3.split("\n").entries()) {
         if (RETENDER.test(line) && datesOn(line, dateOrderFor(t.country)).length && !/(estimated|estimé|estimée|geschätzt|estimad|stimat)/i.test(line) && !line.includes(FORECAST_LABEL)) {

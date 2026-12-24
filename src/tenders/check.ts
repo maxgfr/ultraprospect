@@ -71,6 +71,8 @@ function momentsOn(line: string, order: DateOrder): { day: string; time: string;
   return out;
 }
 
+const SUBMISSION_DEADLINE =
+  /((?:submission|tender|bid) deadline|closing date|date limite (?:de|d['’]) ?(?:remise|réception|dépôt|envoi)|date limite\s*\||angebotsfrist|plazo de presentación|scadenza)/i;
 /** The words of a line that is not about handing in the bid, or that tells an old date from a new one. */
 const OTHER_DEADLINE = /(question|clarif|quer(?:y|ies)|visit|fragen|aclarac|chiariment|initial|original|previous|former|ancienne)[^.;\n]{0,24}$/i;
 const POSTPONED = /(extend|postpon|moved|report[ée]|prolong|prorog|prórrog|aplaz|verlängert|verschoben)/i;
@@ -225,6 +227,19 @@ export function runTenderCheck(input: {
           );
         }
         if (!(t.pages ?? []).length) err("citation-unresolved", rel, "this notice has no stored pages at all: run `tender --id` before drafting.");
+      }
+
+      // The compliance table holds dates of every kind (questions, visits, how
+      // long an offer binds), so only a date given as the submission deadline is
+      // compared there.
+      if (file === "COMPLIANCE.md" && t.deadline) {
+        const day = dayOf(t.deadline);
+        for (const [i, line] of text.split("\n").entries()) {
+          if (!SUBMISSION_DEADLINE.test(line)) continue;
+          const stated = deadlinesStated(line, dateOrderFor(t.country));
+          if (stated.length && !stated.some((days) => days.includes(day!)))
+            err("deadline-mismatch", `${rel}:${i + 1}`, `states ${stated.flat().join(", ")} as the deadline; the notice publishes ${t.deadline}.`);
+        }
       }
 
       // A renewal date printed without its basis reads as a fact.
