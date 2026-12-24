@@ -521,6 +521,21 @@ describe("months counted from the end of a month", () => {
   });
 });
 
+describe("awards whose names are not in Latin letters", () => {
+  it("keeps two suppliers and two buyers apart", () => {
+    const award = (id: string, supplier: string, buyer: string) =>
+      tender({ id, country: "bg", buyer: { name: buyer, country: "bg" }, kind: "award", status: "awarded", awards: [{ supplier: { name: supplier } }] });
+    const a = analyseAwards([award("1", "Орион ЕООД", "Община София"), award("2", "Вега 21 ООД", "Община Варна"), award("3", "ОРИОН ЕООД", "Община София")], {
+      now: NOW,
+    });
+    expect(a.suppliers.map((s) => [s.name, s.wins])).toEqual([
+      ["Орион ЕООД", 2],
+      ["Вега 21 ООД", 1],
+    ]);
+    expect(a.buyers.map((b) => b.name)).toEqual(["Община София", "Община Варна"]);
+  });
+});
+
 describe("awards in more than one currency", () => {
   const award = (id: string, amount: number | undefined, currency: string): Tender =>
     tender({

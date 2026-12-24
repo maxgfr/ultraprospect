@@ -28160,13 +28160,18 @@ function awardRows(tenders) {
 function supplierCountryOf(r) {
   return r.supplierCountry ?? r.country;
 }
+function nameKey(name) {
+  const folded = foldAccents(name).toLowerCase();
+  const latin = /[^\P{L}a-z]/u.test(folded) ? "" : normalizeName(name);
+  return latin || folded.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
 function supplierKey(r) {
   if (r.supplierId) {
     const digits = r.supplierId.replace(/\s/g, "");
     const siren = /^\d{14}$/.test(digits) && supplierCountryOf(r) === "fr" ? digits.slice(0, 9) : digits;
     return `id:${siren.toUpperCase()}`;
   }
-  return `name:${r.country}:${normalizeName(r.supplier)}`;
+  return `name:${r.country}:${nameKey(r.supplier)}`;
 }
 function median(xs) {
   const s = [...xs].sort((a, b) => a - b);
@@ -28208,7 +28213,7 @@ function analyseAwards(tenders, opts = {}) {
   }
   const buyers = /* @__PURE__ */ new Map();
   for (const r of rows) {
-    const key = `${r.country}:${normalizeName(r.buyer)}`;
+    const key = `${r.country}:${nameKey(r.buyer)}`;
     const b = buyers.get(key) ?? { name: r.buyer, awards: 0, total: 0, currency: r.currency, suppliers: [], lastAward: void 0, notices: [] };
     const firstForBuyer = !b.notices.includes(r.tenderId);
     if (firstForBuyer) b.notices.push(r.tenderId);

@@ -17,7 +17,7 @@
 //   months before the end, and options to extend can push it out by years.
 //   The notice's own option clauses decide, and they are in its pages.
 import { mdInline as md, mdLink } from "../markdown.js";
-import { nameSimilarity, normalizeName } from "../util.js";
+import { foldAccents, nameSimilarity, normalizeName } from "../util.js";
 import type { Tender, TenderAward } from "./types.js";
 import { dayOf, shiftMonths } from "./util.js";
 
@@ -96,6 +96,17 @@ function supplierCountryOf(r: AwardRow): string {
   return r.supplierCountry ?? r.country;
 }
 
+/**
+ * What a company or a buyer with no identifier is grouped by. `normalizeName`
+ * keeps Latin letters only, and nothing at all of a name that is a legal form:
+ * every Bulgarian or Greek name came out empty, hence the same.
+ */
+function nameKey(name: string): string {
+  const folded = foldAccents(name).toLowerCase();
+  const latin = /[^\P{L}a-z]/u.test(folded) ? "" : normalizeName(name);
+  return latin || folded.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
 /** The key two award rows share when they name the same supplier. Identifier first, never a fuzzy name. */
 function supplierKey(r: AwardRow): string {
   if (r.supplierId) {
@@ -107,7 +118,7 @@ function supplierKey(r: AwardRow): string {
     const siren = /^\d{14}$/.test(digits) && supplierCountryOf(r) === "fr" ? digits.slice(0, 9) : digits;
     return `id:${siren.toUpperCase()}`;
   }
-  return `name:${r.country}:${normalizeName(r.supplier)}`;
+  return `name:${r.country}:${nameKey(r.supplier)}`;
 }
 
 export interface SupplierStat {
@@ -200,7 +211,7 @@ export function analyseAwards(tenders: readonly Tender[], opts: { horizonMonths?
 
   const buyers = new Map<string, BuyerStat>();
   for (const r of rows) {
-    const key = `${r.country}:${normalizeName(r.buyer)}`;
+    const key = `${r.country}:${nameKey(r.buyer)}`;
     const b = buyers.get(key) ?? { name: r.buyer, awards: 0, total: 0, currency: r.currency, suppliers: [], lastAward: undefined, notices: [] };
     const firstForBuyer = !b.notices.includes(r.tenderId);
     if (firstForBuyer) b.notices.push(r.tenderId);
