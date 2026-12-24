@@ -16,8 +16,7 @@
 // behalf would be creating an identity with a contracting authority; that is
 // the user's act, not this tool's. The packet says the criteria then come from
 // the notice alone.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { docFormatForUrl, extractDocument, extractPdf, httpGet, isNoWrite, writeArtifact } from "../engine.js";
 import { hopGuard, politeUa } from "../net.js";
@@ -140,13 +139,11 @@ async function zipMembers(
   bytes: Buffer,
   max: number,
 ): Promise<{ pages: PageRecord[]; note?: string }> {
-  const scratch = join(tmpdir(), `ultraprospect-dce-${process.pid}-${Date.now()}.zip`);
-  writeFileSync(scratch, bytes);
   const pages: PageRecord[] = [];
   let skipped = 0;
   let oversized = 0;
   try {
-    for (const entry of await zipEntries(scratch)) {
+    for (const entry of await zipEntries(bytes)) {
       if (pages.length >= max) {
         skipped += 1;
         continue;
@@ -155,7 +152,7 @@ async function zipMembers(
       const lower = entry.name.toLowerCase();
       // A buyer's platform is not a trusted source of archives: one member is
       // held in memory at a time, and never more than this much of it.
-      const buf = await readZipMember(scratch, entry, MAX_ARCHIVE_MEMBER_BYTES);
+      const buf = await readZipMember(bytes, entry, MAX_ARCHIVE_MEMBER_BYTES);
       if (!buf) {
         oversized += 1;
         continue;
@@ -187,8 +184,6 @@ async function zipMembers(
     }
   } catch (e) {
     return { pages, note: `the archive could not be read: ${(e as Error).message}` };
-  } finally {
-    rmSync(scratch, { force: true });
   }
   const notes = [
     skipped ? `${skipped} archive member(s) not read (no extractable text, unsupported format, or past --max-pages)` : "",

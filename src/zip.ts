@@ -19,7 +19,7 @@
 import { createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
 import { createInflateRaw } from "node:zlib";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 
 const EOCD_SIGNATURE = 0x06054b50;
 const EOCD_MIN_SIZE = 22;
@@ -30,6 +30,27 @@ const STORED = 0;
 const DEFLATED = 8;
 
 export class ZipError extends Error {}
+
+/** An archive: a file, or one already in memory, which then never touches the disk. */
+export type ZipSource = string | Buffer;
+
+interface ZipHandle {
+  size: number;
+  read(into: Buffer, position: number): Promise<number>;
+  close(): Promise<void>;
+}
+
+async function openSource(source: ZipSource): Promise<ZipHandle> {
+  if (typeof source !== "string") {
+    return { size: source.length, read: async (into, position) => source.copy(into, 0, position), close: async () => {} };
+  }
+  const fh = await open(source, "r");
+  return {
+    size: (await fh.stat()).size,
+    read: async (into, position) => (await fh.read(into, 0, into.length, position)).bytesRead,
+    close: () => fh.close(),
+  };
+}
 
 export interface ZipEntry {
   name: string;
@@ -47,17 +68,17 @@ export interface ZipEntry {
  * rather than misread: the 32-bit fields hold 0xffffffff as a sentinel, and
  * treating that as a real size would inflate 4 GB of nothing.
  */
-export async function zipEntries(path: string): Promise<ZipEntry[]> {
-  const fh = await open(path, "r");
+export async function zipEntries(source: ZipSource): Promise<ZipEntry[]> {
+  const fh = await openSource(source);
   try {
-    const { size } = await fh.stat();
+    const { size } = fh;
     if (size < EOCD_MIN_SIZE) throw new ZipError("file is too small to be a zip archive");
 
     // Find the end-of-central-directory record by scanning backwards for its
     // signature — its own length is variable because of the trailing comment.
     const windowSize = Math.min(size, EOCD_SEARCH_WINDOW);
     const tail = Buffer.alloc(windowSize);
-    await fh.read(tail, 0, windowSize, size - windowSize);
+    await fh.read(tail, size - windowSize);
     let eocd = -1;
     for (let i = windowSize - EOCD_MIN_SIZE; i >= 0; i--) {
       if (tail.readUInt32LE(i) === EOCD_SIGNATURE) {
@@ -81,8 +102,7 @@ export async function zipEntries(path: string): Promise<ZipEntry[]> {
       throw new ZipError("the central directory lies outside the file — the archive is truncated or corrupt");
     }
     const dir = Buffer.alloc(directorySize);
-    const { bytesRead } = await fh.read(dir, 0, directorySize, directoryOffset);
-    if (bytesRead !== directorySize) throw new ZipError("the central directory could not be read whole");
+    if ((await fh.read(dir, directoryOffset)) !== directorySize) throw new ZipError("the central directory could not be read whole");
 
     const entries: ZipEntry[] = [];
     let at = 0;
@@ -116,11 +136,11 @@ export async function zipEntries(path: string): Promise<ZipEntry[]> {
  * have their own lengths — and those lengths can differ from the central
  * directory's copy, which is why they are read here rather than reused.
  */
-async function dataStart(path: string, entry: ZipEntry): Promise<number> {
-  const fh = await open(path, "r");
+async function dataStart(source: ZipSource, entry: ZipEntry): Promise<number> {
+  const fh = await openSource(source);
   try {
     const head = Buffer.alloc(30);
-    await fh.read(head, 0, 30, entry.localHeaderOffset);
+    await fh.read(head, entry.localHeaderOffset);
     if (head.readUInt32LE(0) !== 0x04034b50) throw new ZipError(`no local header for "${entry.name}"`);
     return entry.localHeaderOffset + 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
   } finally {
@@ -135,18 +155,19 @@ async function dataStart(path: string, entry: ZipEntry): Promise<number> {
  * past what a single Buffer or string can hold, so a caller has to be able to
  * consume it in pieces.
  */
-export async function openZipMember(path: string, entry: ZipEntry): Promise<Readable> {
+export async function openZipMember(source: ZipSource, entry: ZipEntry): Promise<Readable> {
   if (entry.method !== DEFLATED && entry.method !== STORED) {
     throw new ZipError(`member "${entry.name}" uses compression method ${entry.method}; only stored and deflate are supported`);
   }
-  const start = await dataStart(path, entry);
-  const raw = createReadStream(path, { start, end: start + entry.compressedSize - 1 });
+  const start = await dataStart(source, entry);
+  const end = start + entry.compressedSize;
+  const raw = typeof source === "string" ? createReadStream(source, { start, end: end - 1 }) : Readable.from([source.subarray(start, end)]);
   if (entry.method === STORED) return raw;
   // `pipe` forwards data and nothing else: a read error on the file never
   // reached the inflater, which then waited forever for bytes that were not
   // coming, and the ingest hung instead of failing.
   const inflate = createInflateRaw();
-  raw.on("error", (e) => inflate.destroy(e));
+  raw.on("error", (e: Error) => inflate.destroy(e));
   return raw.pipe(inflate);
 }
 
@@ -158,9 +179,9 @@ export async function openZipMember(path: string, entry: ZipEntry): Promise<Read
  * because the header is the archive's own claim: a few kilobytes of deflate can
  * declare a small file and inflate to gigabytes.
  */
-export async function readZipMember(path: string, entry: ZipEntry, maxBytes: number): Promise<Buffer | undefined> {
+export async function readZipMember(source: ZipSource, entry: ZipEntry, maxBytes: number): Promise<Buffer | undefined> {
   if (entry.uncompressedSize > maxBytes) return undefined;
-  const stream = await openZipMember(path, entry);
+  const stream = await openZipMember(source, entry);
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of stream) {

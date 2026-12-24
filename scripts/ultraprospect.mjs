@@ -17235,7 +17235,7 @@ import * as fs from "fs";
 import { createReadStream as createReadStream2, createWriteStream, linkSync as linkSync3 } from "fs";
 import { closeSync as closeSync3, existsSync as existsSync5, mkdirSync as mkdirSync8, openSync as openSync3, readFileSync as readFileSync8, readdirSync as readdirSync6, renameSync as renameSync4, rmSync as rmSync8, statSync as statSync2, writeFileSync as writeFileSync9, writeSync as writeSync2 } from "fs";
 import { createInterface as createInterface2 } from "readline";
-import { Readable } from "stream";
+import { Readable as Readable2 } from "stream";
 import { StringDecoder } from "string_decoder";
 import { pipeline } from "stream/promises";
 import { join as join5 } from "path";
@@ -17525,6 +17525,7 @@ function* bunzip2Blocks(input) {
 import { createReadStream } from "fs";
 import { open as open2 } from "fs/promises";
 import { createInflateRaw } from "zlib";
+import { Readable } from "stream";
 var EOCD_SIGNATURE = 101010256;
 var EOCD_MIN_SIZE = 22;
 var EOCD_SEARCH_WINDOW = 65536 + EOCD_MIN_SIZE;
@@ -17533,14 +17534,26 @@ var STORED = 0;
 var DEFLATED = 8;
 var ZipError = class extends Error {
 };
-async function zipEntries(path) {
-  const fh = await open2(path, "r");
+async function openSource(source2) {
+  if (typeof source2 !== "string") {
+    return { size: source2.length, read: async (into, position) => source2.copy(into, 0, position), close: async () => {
+    } };
+  }
+  const fh = await open2(source2, "r");
+  return {
+    size: (await fh.stat()).size,
+    read: async (into, position) => (await fh.read(into, 0, into.length, position)).bytesRead,
+    close: () => fh.close()
+  };
+}
+async function zipEntries(source2) {
+  const fh = await openSource(source2);
   try {
-    const { size } = await fh.stat();
+    const { size } = fh;
     if (size < EOCD_MIN_SIZE) throw new ZipError("file is too small to be a zip archive");
     const windowSize = Math.min(size, EOCD_SEARCH_WINDOW);
     const tail = Buffer.alloc(windowSize);
-    await fh.read(tail, 0, windowSize, size - windowSize);
+    await fh.read(tail, size - windowSize);
     let eocd = -1;
     for (let i = windowSize - EOCD_MIN_SIZE; i >= 0; i--) {
       if (tail.readUInt32LE(i) === EOCD_SIGNATURE) {
@@ -17559,8 +17572,7 @@ async function zipEntries(path) {
       throw new ZipError("the central directory lies outside the file \u2014 the archive is truncated or corrupt");
     }
     const dir2 = Buffer.alloc(directorySize2);
-    const { bytesRead } = await fh.read(dir2, 0, directorySize2, directoryOffset);
-    if (bytesRead !== directorySize2) throw new ZipError("the central directory could not be read whole");
+    if (await fh.read(dir2, directoryOffset) !== directorySize2) throw new ZipError("the central directory could not be read whole");
     const entries = [];
     let at = 0;
     for (let i = 0; i < entryCount; i++) {
@@ -17585,31 +17597,32 @@ async function zipEntries(path) {
     await fh.close();
   }
 }
-async function dataStart(path, entry) {
-  const fh = await open2(path, "r");
+async function dataStart(source2, entry) {
+  const fh = await openSource(source2);
   try {
     const head = Buffer.alloc(30);
-    await fh.read(head, 0, 30, entry.localHeaderOffset);
+    await fh.read(head, entry.localHeaderOffset);
     if (head.readUInt32LE(0) !== 67324752) throw new ZipError(`no local header for "${entry.name}"`);
     return entry.localHeaderOffset + 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
   } finally {
     await fh.close();
   }
 }
-async function openZipMember(path, entry) {
+async function openZipMember(source2, entry) {
   if (entry.method !== DEFLATED && entry.method !== STORED) {
     throw new ZipError(`member "${entry.name}" uses compression method ${entry.method}; only stored and deflate are supported`);
   }
-  const start = await dataStart(path, entry);
-  const raw = createReadStream(path, { start, end: start + entry.compressedSize - 1 });
+  const start = await dataStart(source2, entry);
+  const end = start + entry.compressedSize;
+  const raw = typeof source2 === "string" ? createReadStream(source2, { start, end: end - 1 }) : Readable.from([source2.subarray(start, end)]);
   if (entry.method === STORED) return raw;
   const inflate = createInflateRaw();
   raw.on("error", (e) => inflate.destroy(e));
   return raw.pipe(inflate);
 }
-async function readZipMember(path, entry, maxBytes) {
+async function readZipMember(source2, entry, maxBytes) {
   if (entry.uncompressedSize > maxBytes) return void 0;
-  const stream = await openZipMember(path, entry);
+  const stream = await openZipMember(source2, entry);
   const chunks = [];
   let total = 0;
   for await (const chunk of stream) {
@@ -17808,7 +17821,7 @@ async function downloadTo(url, path) {
     return { ok: false, status: res.status };
   }
   try {
-    await pipeline(Readable.fromWeb(res.body), createWriteStream(path));
+    await pipeline(Readable2.fromWeb(res.body), createWriteStream(path));
   } catch (e) {
     rmSync8(path, { force: true });
     throw e;
@@ -21616,7 +21629,7 @@ var deOeffentlichevergabe = {
 };
 
 // src/tenders/world-sources.ts
-import { Readable as Readable2 } from "stream";
+import { Readable as Readable3 } from "stream";
 var pastLimit = (matched, limit) => matched > limit ? `${matched} matched; kept --limit ${limit}` : void 0;
 var keywordPasses = (q) => q.keywords.length ? [...new Set(q.keywords)] : [void 0];
 async function getJson2(url, headers) {
@@ -21672,7 +21685,7 @@ function caRowToTender(row2) {
 async function parseCanadaCsv(text3) {
   const out2 = [];
   let header2;
-  for await (const cells of csvRecords(Readable2.from([text3.replace(/^﻿/, "")]))) {
+  for await (const cells of csvRecords(Readable3.from([text3.replace(/^﻿/, "")]))) {
     if (!header2) {
       header2 = cells;
       continue;
@@ -29273,8 +29286,7 @@ function runTenderCheck(input) {
 }
 
 // src/tenders/notice.ts
-import { mkdirSync as mkdirSync13, rmSync as rmSync10, writeFileSync as writeFileSync11 } from "fs";
-import { tmpdir as tmpdir5 } from "os";
+import { mkdirSync as mkdirSync13 } from "fs";
 import { join as join29 } from "path";
 var DOC_LINK = /href\s*=\s*["']([^"'#]+\.(?:pdf|docx?|odt|xlsx?|ods|zip|rtf)(?:\?[^"']*)?)["']/gi;
 var WALL = /(s['’]identifier|vous identifier|identifiez[- ]vous|créer un compte|cr[ée]er votre compte|bordereau de retrait|mot de passe|connexion requise|se connecter|anmelden|registrieren|passwort|login|log in|sign in|password|register to|inscripción|registrarse|contraseña|accedi|registrati|zaloguj|hasło|inloggen|registreren|wachtwoord)/i;
@@ -29341,20 +29353,18 @@ function storePage(runDir, t, store, title, url, role, text3, extractor) {
 }
 var MAX_ARCHIVE_MEMBER_BYTES = 128 * 1024 * 1024;
 async function zipMembers(runDir, t, store, url, bytes, max) {
-  const scratch = join29(tmpdir5(), `ultraprospect-dce-${process.pid}-${Date.now()}.zip`);
-  writeFileSync11(scratch, bytes);
   const pages = [];
   let skipped = 0;
   let oversized = 0;
   try {
-    for (const entry of await zipEntries(scratch)) {
+    for (const entry of await zipEntries(bytes)) {
       if (pages.length >= max) {
         skipped += 1;
         continue;
       }
       if (entry.name.endsWith("/")) continue;
       const lower = entry.name.toLowerCase();
-      const buf = await readZipMember(scratch, entry, MAX_ARCHIVE_MEMBER_BYTES);
+      const buf = await readZipMember(bytes, entry, MAX_ARCHIVE_MEMBER_BYTES);
       if (!buf) {
         oversized += 1;
         continue;
@@ -29386,8 +29396,6 @@ async function zipMembers(runDir, t, store, url, bytes, max) {
     }
   } catch (e) {
     return { pages, note: `the archive could not be read: ${e.message}` };
-  } finally {
-    rmSync10(scratch, { force: true });
   }
   const notes = [
     skipped ? `${skipped} archive member(s) not read (no extractable text, unsupported format, or past --max-pages)` : "",
