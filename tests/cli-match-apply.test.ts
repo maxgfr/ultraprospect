@@ -111,3 +111,15 @@ describe("match --apply keeps the worklist current", () => {
     expect(read<Place[]>(dir, "places.json").find((p) => p.id === "osm:n1")).not.toHaveProperty("matchConfidence");
   });
 });
+
+describe("a verdict that is neither yes nor no", () => {
+  it("is refused, and changes neither side nor the worklist", async () => {
+    const dir = run([pair("n1", "A", 0.55), pair("n2", "B", 0.5)]);
+    const file = join(dir, "verdicts.json");
+    writeFileSync(file, JSON.stringify([{ osmId: "n1", registryId: "A", merge: "false", why: "two companies" }, { osmId: "n2", registryId: "B" }, null]));
+    const before = read<Place[]>(dir, "places.json").map((p) => p.id);
+    expect(await main(["match", "--run", dir, "--apply", file])).toBe(1);
+    expect(read<Place[]>(dir, "places.json").map((p) => p.id)).toEqual(before);
+    expect(read<MatchTodo>(dir, "MATCH.todo.json").pairs).toHaveLength(2);
+  });
+});

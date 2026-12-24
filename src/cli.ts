@@ -931,6 +931,11 @@ async function cmdMatch(values: Record<string, string>, bools: ReadonlySet<strin
   if (bools.has("json")) out(jsonLine({ run: runDir, ...result, places: places.length, undecided: manifest.counts.undecided }));
   say(`match: ${result.merged} merged, ${result.skipped} kept apart, ${before} -> ${places.length} places`);
   if (listed) say(`match: ${remaining.length} of ${listed.length} pair(s) are still undecided in ${join(runDir, "MATCH.todo.json")}`);
+  if (result.invalid.length) {
+    say(`match: ${result.invalid.length} entr${result.invalid.length === 1 ? "y is" : "ies are"} not a verdict — merge must be true or false:`);
+    for (const entry of result.invalid.slice(0, 10)) say(`    ${entry}`);
+    if (!result.unknown.length) return EXIT_FAILURE;
+  }
   if (result.unknown.length) {
     // A verdict naming a pair that is not in this run is a mistake worth
     // surfacing loudly: it usually means the file came from a different run.

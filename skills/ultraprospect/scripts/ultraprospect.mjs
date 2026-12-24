@@ -23495,8 +23495,13 @@ function applyVerdicts(places, verdicts, todo = []) {
   let mergedCount = 0;
   let skipped = 0;
   const unknown = [];
+  const invalid = [];
   const attached = [];
   for (const v of verdicts) {
+    if (typeof v?.merge !== "boolean" || typeof v.osmId !== "string") {
+      invalid.push(`${v?.osmId ?? "?"} <-> ${v?.registryId ?? "?"}: merge is ${JSON.stringify(v?.merge)}`);
+      continue;
+    }
     if (!v.merge) {
       skipped++;
       const apart = verdictKey(v, listed);
@@ -23542,7 +23547,7 @@ function applyVerdicts(places, verdicts, todo = []) {
   }
   for (let i = places.length - 1; i >= 0; i--) if (places[i].id === "") places.splice(i, 1);
   const remaining = todo.filter((c) => !answered3.has(pairKey(c.osmId, candidateKey(c))) && !takenOsm.has(c.osmId) && !takenRecords.has(candidateKey(c)));
-  return { merged: mergedCount, skipped, unknown, remaining, attached };
+  return { merged: mergedCount, skipped, unknown, invalid, remaining, attached };
 }
 function lookupCarried(todo, v) {
   const raw = v.registryId?.trim();
@@ -32345,6 +32350,11 @@ async function cmdMatch(values, bools) {
   if (bools.has("json")) out(jsonLine({ run: runDir, ...result, places: places.length, undecided: manifest.counts.undecided }));
   say(`match: ${result.merged} merged, ${result.skipped} kept apart, ${before} -> ${places.length} places`);
   if (listed) say(`match: ${remaining.length} of ${listed.length} pair(s) are still undecided in ${join35(runDir, "MATCH.todo.json")}`);
+  if (result.invalid.length) {
+    say(`match: ${result.invalid.length} entr${result.invalid.length === 1 ? "y is" : "ies are"} not a verdict \u2014 merge must be true or false:`);
+    for (const entry of result.invalid.slice(0, 10)) say(`    ${entry}`);
+    if (!result.unknown.length) return EXIT_FAILURE;
+  }
   if (result.unknown.length) {
     say(`match: ${result.unknown.length} verdict(s) named a pair this run does not have:`);
     for (const u of result.unknown.slice(0, 10)) say(`    ${u}`);

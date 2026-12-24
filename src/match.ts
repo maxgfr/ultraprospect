@@ -488,6 +488,8 @@ export interface VerdictOutcome {
   merged: number;
   skipped: number;
   unknown: string[];
+  /** Entries that are not a verdict: no pair named, or a `merge` that is neither true nor false. Nothing was changed for them. */
+  invalid: string[];
   /**
    * The pairs of the worklist nobody has answered yet: the ones handed in,
    * minus those a verdict settled either way, minus those a merge made moot by
@@ -531,9 +533,16 @@ export function applyVerdicts(places: Place[], verdicts: readonly MatchVerdict[]
   let mergedCount = 0;
   let skipped = 0;
   const unknown: string[] = [];
+  const invalid: string[] = [];
   const attached: RegistryRecord[] = [];
 
   for (const v of verdicts) {
+    // `"false"` is a string, and every string but the empty one is true: it
+    // merged the two companies it said to keep apart.
+    if (typeof v?.merge !== "boolean" || typeof v.osmId !== "string") {
+      invalid.push(`${v?.osmId ?? "?"} <-> ${v?.registryId ?? "?"}: merge is ${JSON.stringify(v?.merge)}`);
+      continue;
+    }
     if (!v.merge) {
       skipped++;
       // Kept apart is an answer too: the pair leaves the worklist.
@@ -617,7 +626,7 @@ export function applyVerdicts(places: Place[], verdicts: readonly MatchVerdict[]
   // named either side, since a verdict on it could only be refused now.
   const remaining = todo.filter((c) => !answered.has(pairKey(c.osmId, candidateKey(c))) && !takenOsm.has(c.osmId) && !takenRecords.has(candidateKey(c)));
 
-  return { merged: mergedCount, skipped, unknown, remaining, attached };
+  return { merged: mergedCount, skipped, unknown, invalid, remaining, attached };
 }
 
 /** The worklist pair a verdict names, when it carries its own record. */
