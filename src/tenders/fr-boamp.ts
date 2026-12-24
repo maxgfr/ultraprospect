@@ -123,7 +123,7 @@ export function toTender(r: any, now = new Date()): Tender | undefined {
   if (!idweb) return undefined;
   const kind = kindOfNature(r.nature);
   const donnees = parseDonnees(r.donnees);
-  const eforms = readEforms(donnees);
+  const eforms = readEforms(donnees, now);
   const national = readNational(donnees);
   const cpv = eforms.cpv.length ? eforms.cpv : national.cpv;
   const deadline: string | undefined = r.datelimitereponse ?? eforms.deadline ?? undefined;

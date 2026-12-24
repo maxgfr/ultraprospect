@@ -2325,8 +2325,8 @@ function wordText(xml, budget, styles) {
   return joinBlocks(blocks);
 }
 function sharedStrings(xml) {
-  const strings2 = [];
-  if (!xml) return strings2;
+  const strings22 = [];
+  if (!xml) return strings22;
   let current2;
   let inText2 = 0;
   let phonetic = 0;
@@ -2340,7 +2340,7 @@ function sharedStrings(xml) {
     close(name) {
       const n = local(name);
       if (n === "si" && current2 !== void 0) {
-        strings2.push(current2);
+        strings22.push(current2);
         current2 = void 0;
       } else if (n === "t") inText2 = Math.max(0, inText2 - 1);
       else if (n === "rPh") phonetic = Math.max(0, phonetic - 1);
@@ -2349,7 +2349,7 @@ function sharedStrings(xml) {
       if (current2 !== void 0 && inText2 && !phonetic) current2 += s;
     }
   });
-  return strings2;
+  return strings22;
 }
 function columnOf(ref) {
   const letters = ref && /^[A-Za-z]{1,3}/.exec(ref)?.[0];
@@ -20496,6 +20496,10 @@ function deadlinePassed(deadline, now = /* @__PURE__ */ new Date()) {
   }
   return day < today(now);
 }
+function nextDeadline(deadlines, now = /* @__PURE__ */ new Date()) {
+  const sorted = [...deadlines].sort();
+  return sorted.find((d) => deadlinePassed(d, now) === false) ?? sorted.at(-1);
+}
 var ZONES = { z: "Z", utc: "Z", gmt: "Z", cet: "+01:00", mez: "+01:00", cest: "+02:00", mesz: "+02:00" };
 function sameMoment(deadline, day, clock) {
   const m = deadline.match(/(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?/);
@@ -20626,12 +20630,12 @@ function plainText(html) {
   const text3 = /<[a-z][\s\S]*>/i.test(html) ? htmlToText(html) : html;
   return text3.trim() || void 0;
 }
-function readEforms(root2) {
+function readEforms(root2, now = /* @__PURE__ */ new Date()) {
   const cpv = /* @__PURE__ */ new Set();
   const documents = /* @__PURE__ */ new Set();
   let estimated;
   let duration;
-  let deadline;
+  const deadlines = [];
   const criteria = [];
   const text3 = (v) => typeof v === "string" ? v : typeof v?.["#text"] === "string" ? v["#text"] : void 0;
   const visit = (node, key) => {
@@ -20647,10 +20651,10 @@ function readEforms(root2) {
     }
     if (key === "cbc:EstimatedOverallContractAmount" && !estimated) estimated = money(node["#text"], node["@currencyID"], true);
     if (key === "cbc:DurationMeasure" && duration === void 0) duration = durationMonths(node["#text"], node["@unitCode"]);
-    if (key === "cac:TenderSubmissionDeadlinePeriod" && !deadline) {
+    if (key === "cac:TenderSubmissionDeadlinePeriod") {
       const day = text3(node["cbc:EndDate"]);
       const time = text3(node["cbc:EndTime"]);
-      if (day) deadline = time ? `${dayOf(day)}T${time}` : day;
+      if (day) deadlines.push(time ? `${dayOf(day)}T${time}` : day);
     }
     if (key === "cac:ExternalReference") {
       const uri = text3(node["cbc:URI"]);
@@ -20664,7 +20668,7 @@ function readEforms(root2) {
     for (const [k, v] of Object.entries(node)) visit(v, k);
   };
   visit(root2);
-  return { cpv: [...cpv], documents: [...documents], estimated, durationMonths: duration, deadline, criteria };
+  return { cpv: [...cpv], documents: [...documents], estimated, durationMonths: duration, deadline: nextDeadline(deadlines, now), criteria };
 }
 function findText(node, key) {
   if (!node || typeof node !== "object") return void 0;
@@ -20794,6 +20798,7 @@ function firstArr(v) {
   const s = Array.isArray(v) ? v.find((x) => typeof x === "string") : typeof v === "string" ? v : void 0;
   return s?.replace(/&amp;/g, "&");
 }
+var strings2 = (v) => (Array.isArray(v) ? v : [v]).filter((x) => typeof x === "string");
 function toTender(n, now = /* @__PURE__ */ new Date()) {
   const noticeId = n?.["publication-number"];
   if (!noticeId) return void 0;
@@ -20803,17 +20808,24 @@ function toTender(n, now = /* @__PURE__ */ new Date()) {
   const buyerName = pickLang(n["buyer-name"], prefer).text ?? "";
   const kind = kindOfNoticeType(n["notice-type"]);
   const cpv = [...new Set((n["classification-cpv"] ?? []).map(cpvDigits).filter((c) => Boolean(c)))];
-  const deadlineDay = firstArr(n["deadline-receipt-tender-date-lot"]);
-  const deadlineTime = firstArr(n["deadline-receipt-tender-time-lot"]);
-  const deadline = deadlineDay ? deadlineTime ? `${dayOf(deadlineDay)}T${deadlineTime}` : deadlineDay : void 0;
+  const days = strings2(n["deadline-receipt-tender-date-lot"]);
+  const times = strings2(n["deadline-receipt-tender-time-lot"]);
+  const deadlines = days.map((day, i) => {
+    const time = times.length === days.length ? times[i] : new Set(times).size === 1 ? times[0] : void 0;
+    return time ? `${dayOf(day)}T${time}` : day;
+  });
+  const deadline = nextDeadline(deadlines, now);
   const lotTitles = allLang(n["title-lot"]);
   const lotDescriptions = allLang(n["description-lot"]);
   const estValues = Array.isArray(n["estimated-value-lot"]) ? n["estimated-value-lot"] : n["estimated-value-lot"] ? [n["estimated-value-lot"]] : [];
   const estCur = n["estimated-value-cur-lot"];
-  const lots = Math.max(lotTitles.length, estValues.length) > 1 ? Array.from({ length: Math.max(lotTitles.length, estValues.length) }, (_, i) => ({
+  const lotCount = Math.max(lotTitles.length, estValues.length);
+  const ownDeadlines = deadlines.length === lotCount && new Set(deadlines).size > 1;
+  const lots = lotCount > 1 ? Array.from({ length: lotCount }, (_, i) => ({
     id: `LOT-${String(i + 1).padStart(4, "0")}`,
     title: lotTitles[i],
-    value: money(estValues[i], Array.isArray(estCur) ? estCur[i] : estCur, true)
+    value: money(estValues[i], Array.isArray(estCur) ? estCur[i] : estCur, true),
+    ...ownDeadlines ? { deadline: deadlines[i] } : {}
   })) : [];
   const estimatedTotal = estValues.reduce((s, v) => s + (Number(v) || 0), 0);
   const value = kind === "award" ? money(n["total-value"], n["total-value-cur"], false) : estimatedTotal > 0 ? money(estimatedTotal, Array.isArray(estCur) ? estCur[0] : estCur, true) : void 0;
@@ -21053,7 +21065,7 @@ function toTender2(r, now = /* @__PURE__ */ new Date()) {
   if (!idweb) return void 0;
   const kind = kindOfNature(r.nature);
   const donnees = parseDonnees(r.donnees);
-  const eforms = readEforms(donnees);
+  const eforms = readEforms(donnees, now);
   const national = readNational(donnees);
   const cpv = eforms.cpv.length ? eforms.cpv : national.cpv;
   const deadline = r.datelimitereponse ?? eforms.deadline ?? void 0;
@@ -29327,7 +29339,10 @@ function recordMarkdown(t) {
   }
   if (t.lots.length) {
     lines.push("", "### Lots", "");
-    for (const l of t.lots) lines.push(`- ${l.id ?? "lot"}: ${l.title ?? "?"}${l.value ? ` \u2014 ${l.value.amount} ${l.value.currency}` : ""}`);
+    for (const l of t.lots)
+      lines.push(
+        `- ${l.id ?? "lot"}: ${l.title ?? "?"}${l.value ? ` \u2014 ${l.value.amount} ${l.value.currency}` : ""}${l.deadline ? ` \u2014 deadline ${l.deadline}` : ""}`
+      );
   }
   if (t.awards.length) {
     lines.push("", "### Awards", "");

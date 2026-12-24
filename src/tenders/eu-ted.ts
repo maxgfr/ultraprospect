@@ -39,6 +39,7 @@ import {
   lang2,
   money,
   natureOf,
+  nextDeadline,
   pickLang,
   statusFromDeadline,
 } from "./util.js";
@@ -138,6 +139,8 @@ function firstArr(v: unknown): string | undefined {
   return s?.replace(/&amp;/g, "&");
 }
 
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string");
+
 export function toTender(n: any, now = new Date()): Tender | undefined {
   const noticeId = n?.["publication-number"];
   if (!noticeId) return undefined;
@@ -147,19 +150,27 @@ export function toTender(n: any, now = new Date()): Tender | undefined {
   const buyerName = pickLang(n["buyer-name"], prefer).text ?? "";
   const kind = kindOfNoticeType(n["notice-type"]);
   const cpv = [...new Set(((n["classification-cpv"] ?? []) as unknown[]).map(cpvDigits).filter((c): c is string => Boolean(c)))];
-  const deadlineDay = firstArr(n["deadline-receipt-tender-date-lot"]);
-  const deadlineTime = firstArr(n["deadline-receipt-tender-time-lot"]);
-  const deadline = deadlineDay ? (deadlineTime ? `${dayOf(deadlineDay)}T${deadlineTime}` : deadlineDay) : undefined;
+  // One per lot. A time belongs to a day by its position, or when it is the only one.
+  const days = strings(n["deadline-receipt-tender-date-lot"]);
+  const times = strings(n["deadline-receipt-tender-time-lot"]);
+  const deadlines = days.map((day, i) => {
+    const time = times.length === days.length ? times[i] : new Set(times).size === 1 ? times[0] : undefined;
+    return time ? `${dayOf(day)}T${time}` : day;
+  });
+  const deadline = nextDeadline(deadlines, now);
   const lotTitles = allLang(n["title-lot"]);
   const lotDescriptions = allLang(n["description-lot"]);
   const estValues: unknown[] = Array.isArray(n["estimated-value-lot"]) ? n["estimated-value-lot"] : n["estimated-value-lot"] ? [n["estimated-value-lot"]] : [];
   const estCur = n["estimated-value-cur-lot"];
+  const lotCount = Math.max(lotTitles.length, estValues.length);
+  const ownDeadlines = deadlines.length === lotCount && new Set(deadlines).size > 1;
   const lots =
-    Math.max(lotTitles.length, estValues.length) > 1
-      ? Array.from({ length: Math.max(lotTitles.length, estValues.length) }, (_, i) => ({
+    lotCount > 1
+      ? Array.from({ length: lotCount }, (_, i) => ({
           id: `LOT-${String(i + 1).padStart(4, "0")}`,
           title: lotTitles[i],
           value: money(estValues[i], Array.isArray(estCur) ? estCur[i] : estCur, true),
+          ...(ownDeadlines ? { deadline: deadlines[i] } : {}),
         }))
       : [];
   const estimatedTotal = estValues.reduce<number>((s, v) => s + (Number(v) || 0), 0);

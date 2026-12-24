@@ -93,7 +93,10 @@ export function recordMarkdown(t: Tender): string {
   }
   if (t.lots.length) {
     lines.push("", "### Lots", "");
-    for (const l of t.lots) lines.push(`- ${l.id ?? "lot"}: ${l.title ?? "?"}${l.value ? ` — ${l.value.amount} ${l.value.currency}` : ""}`);
+    for (const l of t.lots)
+      lines.push(
+        `- ${l.id ?? "lot"}: ${l.title ?? "?"}${l.value ? ` — ${l.value.amount} ${l.value.currency}` : ""}${l.deadline ? ` — deadline ${l.deadline}` : ""}`,
+      );
   }
   if (t.awards.length) {
     lines.push("", "### Awards", "");

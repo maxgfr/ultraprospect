@@ -13,6 +13,7 @@ import { dedupeTenders } from "../src/tenders/dedupe.js";
 import { isRegistrationId, kindOfNoticeType, tedQuery, toTender as tedToTender } from "../src/tenders/eu-ted.js";
 import { boampWhere, kindOfNature, toTender as boampToTender } from "../src/tenders/fr-boamp.js";
 import { tenderConnectorsFor, TENDER_CONNECTORS } from "../src/tenders/index.js";
+import { recordMarkdown } from "../src/tenders/notice.js";
 import { packageToTenders, releaseToTender } from "../src/tenders/ocds.js";
 import { cfUrl } from "../src/tenders/ocds-sources.js";
 import { profileCitations, profileMarkdown, validateProfile } from "../src/tenders/profile.js";
@@ -84,6 +85,23 @@ describe("TED", () => {
     expect(t.coverage).toBe("above-threshold");
     // The French title, not the Hungarian one TED lists first.
     expect(t.title).toMatch(/^France/);
+  });
+
+  it("takes the next deadline of a notice whose lots close on different days, not the first lot's", () => {
+    const notice = {
+      ...fx("ted-cn.json").notices[0],
+      "title-lot": { fra: ["Lot un", "Lot deux", "Lot trois"] },
+      "deadline-receipt-tender-date-lot": ["2026-11-02+01:00", "2026-12-15+01:00", "2026-12-01+01:00"],
+      "deadline-receipt-tender-time-lot": ["12:00:00+01:00", "10:00:00+01:00", "17:00:00+01:00"],
+    };
+    const during = tedToTender(notice, new Date("2026-11-20T08:00:00Z"))!;
+    expect(during.status).toBe("open");
+    expect(during.deadline).toBe("2026-12-01T17:00:00+01:00");
+    expect(during.lots.map((l) => l.deadline)).toEqual(["2026-11-02T12:00:00+01:00", "2026-12-15T10:00:00+01:00", "2026-12-01T17:00:00+01:00"]);
+    expect(recordMarkdown(during)).toContain("LOT-0001: Lot un — deadline 2026-11-02T12:00:00+01:00");
+    const after = tedToTender(notice, new Date("2027-01-10T08:00:00Z"))!;
+    expect(after.status).toBe("closed");
+    expect(after.deadline).toBe("2026-12-15T10:00:00+01:00");
   });
 
   it("maps a live award notice: winners keep their own identifiers and the published duration", () => {
@@ -362,6 +380,12 @@ describe("filters", () => {
     expect(e.cpv).toContain("30200000");
     expect(e.durationMonths).toBe(5);
     expect(e.documents.length).toBeGreaterThan(0);
+  });
+
+  it("reads the deadline of every lot of an eForms payload", () => {
+    const lot = (day: string) => ({ "cac:TenderSubmissionDeadlinePeriod": { "cbc:EndDate": day, "cbc:EndTime": "12:00:00+01:00" } });
+    const payload = { lots: [lot("2026-11-02+01:00"), lot("2026-12-01+01:00")] };
+    expect(readEforms(payload, new Date("2026-11-20T08:00:00Z")).deadline).toBe("2026-12-01T12:00:00+01:00");
   });
 });
 

@@ -71,6 +71,8 @@ export interface TenderLot {
   title?: string;
   value?: Money;
   cpv?: string[];
+  /** The lot's own submission deadline, given when the lots of the notice do not all close together. */
+  deadline?: string;
 }
 
 /**
@@ -104,7 +106,8 @@ export interface Tender {
   /**
    * The submission deadline AS PUBLISHED, offset included when the source gives
    * one. Never computed, never defaulted: a deadline this tool made up is the
-   * single most expensive thing it could hand a bidder.
+   * single most expensive thing it could hand a bidder. When the lots close on
+   * different days: the next one to close, or the last one once all have.
    */
   deadline?: string;
   /** Where to read or download the procurement documents. */

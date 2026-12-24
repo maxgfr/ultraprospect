@@ -248,6 +248,16 @@ export function deadlinePassed(deadline: string | undefined, now = new Date()): 
   return day < today(now);
 }
 
+/**
+ * The deadline of a notice whose lots each publish one: the next to close, or
+ * the last once all have. The first lot's alone made a notice look closed while
+ * another of its lots still took bids.
+ */
+export function nextDeadline(deadlines: string[], now = new Date()): string | undefined {
+  const sorted = [...deadlines].sort();
+  return sorted.find((d) => deadlinePassed(d, now) === false) ?? sorted.at(-1);
+}
+
 /** Zones a bid names in words. Anything else is compared by its clock alone. */
 const ZONES: Record<string, string> = { z: "Z", utc: "Z", gmt: "Z", cet: "+01:00", mez: "+01:00", cest: "+02:00", mesz: "+02:00" };
 
@@ -414,7 +424,10 @@ export function plainText(html: string | undefined): string | undefined {
  * a contract notice, a contract award notice and a prior information notice,
  * and following one path would read one of the three.
  */
-export function readEforms(root: unknown): {
+export function readEforms(
+  root: unknown,
+  now = new Date(),
+): {
   cpv: string[];
   documents: string[];
   estimated?: Money;
@@ -426,7 +439,7 @@ export function readEforms(root: unknown): {
   const documents = new Set<string>();
   let estimated: Money | undefined;
   let duration: number | undefined;
-  let deadline: string | undefined;
+  const deadlines: string[] = [];
   const criteria: { name: string; weight?: string }[] = [];
 
   const text = (v: any): string | undefined => (typeof v === "string" ? v : typeof v?.["#text"] === "string" ? v["#text"] : undefined);
@@ -444,10 +457,10 @@ export function readEforms(root: unknown): {
     }
     if (key === "cbc:EstimatedOverallContractAmount" && !estimated) estimated = money(node["#text"], node["@currencyID"], true);
     if (key === "cbc:DurationMeasure" && duration === undefined) duration = durationMonths(node["#text"], node["@unitCode"]);
-    if (key === "cac:TenderSubmissionDeadlinePeriod" && !deadline) {
+    if (key === "cac:TenderSubmissionDeadlinePeriod") {
       const day = text(node["cbc:EndDate"]);
       const time = text(node["cbc:EndTime"]);
-      if (day) deadline = time ? `${dayOf(day)}T${time}` : day;
+      if (day) deadlines.push(time ? `${dayOf(day)}T${time}` : day);
     }
     if (key === "cac:ExternalReference") {
       const uri = text(node["cbc:URI"]);
@@ -462,7 +475,7 @@ export function readEforms(root: unknown): {
   };
 
   visit(root);
-  return { cpv: [...cpv], documents: [...documents], estimated, durationMonths: duration, deadline, criteria };
+  return { cpv: [...cpv], documents: [...documents], estimated, durationMonths: duration, deadline: nextDeadline(deadlines, now), criteria };
 }
 
 function findText(node: any, key: string): string | undefined {
