@@ -190,9 +190,11 @@ export function extractUkCompanyNumber(text: string): string | undefined {
 
 /** A French SIREN/SIRET, from the words that introduce it. */
 export function extractSirenSiret(text: string): { kind: "siren" | "siret"; value: string } | undefined {
-  const siret = /\b(?:SIRET)\D{0,12}(\d[\d\s.]{12,17}\d)\b/i.exec(text);
+  // Counted digit by digit: a length in characters ran on into whatever came
+  // next, and "SIREN 123 456 789" above "12 rue de la Paix" read as eleven digits.
+  const siret = /\b(?:SIRET)\D{0,12}(\d(?:[\s.]{0,3}\d){13})(?!\d)/i.exec(text);
   if (siret) return { kind: "siret", value: siret[1]!.replace(/\D/g, "") };
-  const siren = /\b(?:SIREN|RCS[^\d]{0,30})\D{0,6}(\d[\d\s.]{7,12}\d)\b/i.exec(text);
+  const siren = /\b(?:SIREN|RCS[^\d]{0,30})\D{0,6}(\d(?:[\s.]{0,3}\d){8})(?!\d)/i.exec(text);
   if (siren) return { kind: "siren", value: siren[1]!.replace(/\D/g, "") };
   return undefined;
 }

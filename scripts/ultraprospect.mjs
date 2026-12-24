@@ -19155,9 +19155,9 @@ function extractUkCompanyNumber(text3) {
   return m?.[1]?.toUpperCase();
 }
 function extractSirenSiret(text3) {
-  const siret = /\b(?:SIRET)\D{0,12}(\d[\d\s.]{12,17}\d)\b/i.exec(text3);
+  const siret = /\b(?:SIRET)\D{0,12}(\d(?:[\s.]{0,3}\d){13})(?!\d)/i.exec(text3);
   if (siret) return { kind: "siret", value: siret[1].replace(/\D/g, "") };
-  const siren = /\b(?:SIREN|RCS[^\d]{0,30})\D{0,6}(\d[\d\s.]{7,12}\d)\b/i.exec(text3);
+  const siren = /\b(?:SIREN|RCS[^\d]{0,30})\D{0,6}(\d(?:[\s.]{0,3}\d){8})(?!\d)/i.exec(text3);
   if (siren) return { kind: "siren", value: siren[1].replace(/\D/g, "") };
   return void 0;
 }

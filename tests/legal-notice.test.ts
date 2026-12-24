@@ -6,6 +6,7 @@
 // matches across sentence boundaries and turns two unrelated numbers into one.
 import { describe, expect, it } from "vitest";
 import {
+  extractSirenSiret,
   extractHandelsregister,
   extractNorwegianOrgNumbers,
   extractLegalIds,
@@ -237,5 +238,13 @@ describe("legalIdCoverage", () => {
     const us = legalIdCoverage("us");
     expect(us.expected).toBe(false);
     expect(us.note).toContain("no federal company register");
+  });
+});
+
+describe("a French number with other digits after it", () => {
+  it("stops at the end of the number", () => {
+    expect(extractSirenSiret("SIREN 123 456 789\n12 rue de la Paix")).toEqual({ kind: "siren", value: "123456789" });
+    expect(extractSirenSiret("RCS Paris 123 456 789 75 rue Monge")).toEqual({ kind: "siren", value: "123456789" });
+    expect(extractSirenSiret("SIRET : 123 456 789 00012 5 rue Monge")).toEqual({ kind: "siret", value: "12345678900012" });
   });
 });
