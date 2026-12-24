@@ -71,6 +71,10 @@ export function applyTenderVerdicts(tenders: Tender[], input: unknown, now = new
   const outcome: ApplyOutcome = { applied: 0, merged: 0, unknown: [], invalid: [], expired: [], decidedPairs: [] };
   const drop = new Set<string>();
   for (const raw of list) {
+    if (typeof raw !== "object" || raw === null) {
+      outcome.invalid.push(`${String(raw)}: not a verdict`);
+      continue;
+    }
     const v = raw as Partial<TenderVerdict> & Partial<PairVerdict>;
     if (Array.isArray(v.pair)) {
       const [a, b] = v.pair;

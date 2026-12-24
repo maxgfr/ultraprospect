@@ -451,6 +451,12 @@ describe("verdicts", () => {
     expect(both.outcome.invalid).toHaveLength(1);
   });
 
+  it("reports an entry that is not a verdict, and applies the others", () => {
+    const { outcome } = applyTenderVerdicts([tender({ id: "a" })], [null, "a", { id: "a", decision: "maybe", fit: "possible", why: "ok" }], NOW);
+    expect(outcome.applied).toBe(1);
+    expect(outcome.invalid).toHaveLength(2);
+  });
+
   it("merges a look-alike pair only on same: true", () => {
     const { tenders, outcome } = applyTenderVerdicts(
       [tender({ id: "a" }), tender({ id: "b" })],

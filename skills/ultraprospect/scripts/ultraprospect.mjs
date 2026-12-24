@@ -29546,6 +29546,10 @@ function applyTenderVerdicts(tenders, input, now = /* @__PURE__ */ new Date()) {
   const outcome = { applied: 0, merged: 0, unknown: [], invalid: [], expired: [], decidedPairs: [] };
   const drop = /* @__PURE__ */ new Set();
   for (const raw of list3) {
+    if (typeof raw !== "object" || raw === null) {
+      outcome.invalid.push(`${String(raw)}: not a verdict`);
+      continue;
+    }
     const v = raw;
     if (Array.isArray(v.pair)) {
       const [a, b] = v.pair;
