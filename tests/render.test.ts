@@ -988,3 +988,14 @@ describe("buildHtml is usable at the size a real run produces", () => {
     expect(html).not.toMatch(/<script[^>]+src=|<link[^>]+href="http|@import|fetch\(/);
   });
 });
+
+describe("an open panel follows its row", () => {
+  it("closes the panel of a row the filter hides", () => {
+    // `hidden` is only a default of the browser: any `display` the page sets on
+    // the same element wins over it, so the page has to say it again, later.
+    const html = buildHtml([place({ id: "osm:n1", name: "Firma" })], manifest());
+    const opened = html.indexOf("tr.d.open{display:table-row}");
+    expect(opened).toBeGreaterThan(-1);
+    expect(html.indexOf("tr.d[hidden]{display:none}")).toBeGreaterThan(opened);
+  });
+});

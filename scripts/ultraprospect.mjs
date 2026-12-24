@@ -27571,6 +27571,7 @@ tr.r.on td{background:var(--soft)}
 tr.r.on .tog::before{content:"\u25BE "}
 tr.d{display:none}
 tr.d.open{display:table-row}
+tr.d[hidden]{display:none}
 tr.d td{white-space:normal;background:var(--soft);padding:.9rem 1.1rem}
 tr.d dl{margin:0;display:grid;grid-template-columns:minmax(9rem,11rem) 1fr;gap:.1rem .9rem}
 tr.d .b{display:contents}
