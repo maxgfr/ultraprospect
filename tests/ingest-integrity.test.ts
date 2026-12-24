@@ -34,14 +34,26 @@ beforeEach(() => {
 });
 
 describe("an ingest that fails partway", () => {
-  it("does not leave the previous meta standing over a half-written index", async () => {
+  it("keeps the previous index whole, and goes on answering from it", async () => {
     await ingestSnapshot(ID, companiesHouseSnapshot, { fromFile: SAMPLE });
+    const before = await gbCompaniesHouse.sweep!(hebdenBridge, {}, {});
+    expect(before.records.length).toBeGreaterThan(0);
+    const broken = join(scratch, "truncated.zip");
+    writeFileSync(broken, readFileSync(SAMPLE).subarray(0, 120));
+    await expect(ingestSnapshot(ID, companiesHouseSnapshot, { fromFile: broken })).rejects.toThrow();
+    expect(await gbCompaniesHouse.sweep!(hebdenBridge, {}, {})).toEqual(before);
+  });
+
+  it("does not leave the previous meta standing over a half-written index", async () => {
+    const held = await ingestSnapshot(ID, companiesHouseSnapshot, { fromFile: SAMPLE });
     expect(hasSnapshot(ID)).toBe(true);
+    // A disk with no room for two indexes: the old one had to go first.
+    const replaced = { ...companiesHouseSnapshot, approxDiskBytes: held.bytesOnDisk };
 
     // This month's file arrives truncated: a zip with its directory cut off.
     const broken = join(scratch, "truncated.zip");
     writeFileSync(broken, readFileSync(SAMPLE).subarray(0, 120));
-    await expect(ingestSnapshot(ID, companiesHouseSnapshot, { fromFile: broken })).rejects.toThrow();
+    await expect(ingestSnapshot(ID, replaced, { fromFile: broken, freeBytes: 10 })).rejects.toThrow();
 
     expect(hasSnapshot(ID)).toBe(false);
     expect(gbCompaniesHouse.availability({}).available).toBe(false);

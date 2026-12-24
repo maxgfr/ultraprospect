@@ -439,15 +439,21 @@ function freeBytesAt(path: string): number | undefined {
   }
 }
 
-/** Refuse an ingest the disk cannot hold, before it spends the download. */
-function requireRoom(connectorId: string, source: SnapshotSource, target: string, opts: IngestOptions): void {
+/**
+ * Refuse an ingest the disk cannot hold, before it spends the download.
+ *
+ * Answers whether the new index can be built beside the one already there. When
+ * only one of the two fits, the old one has to go first, as its room is counted.
+ */
+function requireRoom(connectorId: string, source: SnapshotSource, target: string, opts: IngestOptions): boolean {
   const free = opts.freeBytes ?? freeBytesAt(target);
-  if (free === undefined) return;
-  // A new index replaces the one already there, which is deleted first. With
-  // --limit the index is a sample whose size nobody knows; it is not counted.
+  if (free === undefined) return true;
+  // With --limit the index is a sample whose size nobody knows; it is not counted.
   const index = opts.limit ? 0 : (source.approxDiskBytes ?? source.approxBytes * 4);
-  const needed = (opts.fromFile ? 0 : source.approxBytes) + Math.max(0, index - (snapshotMeta(connectorId)?.bytesOnDisk ?? 0));
-  if (free >= needed) return;
+  const download = opts.fromFile ? 0 : source.approxBytes;
+  if (free >= download + index) return true;
+  const needed = download + Math.max(0, index - (snapshotMeta(connectorId)?.bytesOnDisk ?? 0));
+  if (free >= needed) return false;
   throw new Error(
     `ingest: ${connectorId} needs about ${GB(needed)} under ${cacheDir()} and ${GB(free)} is free. Nothing was downloaded. Free some space (\`ingest --list\` shows what is cached, \`ingest --country <cc> --forget\` deletes one), or point ULTRAPROSPECT_CACHE_DIR at another disk.`,
   );
@@ -590,6 +596,9 @@ export function refuseUnderNoWrite(command: string): void {
   );
 }
 
+/** Where a new index is built while the one it replaces goes on answering. */
+const NEXT_INDEX = "next";
+
 /**
  * Fetch a bulk export and index it into the cache.
  *
@@ -607,11 +616,13 @@ export async function ingestSnapshot(connectorId: string, source: SnapshotSource
     return await ingestLocked(connectorId, source, opts);
   } catch (e) {
     // An index with no meta.json is unusable and `ingest --list` does not see it,
-    // so up to several gigabytes would stay on disk with nothing to say so.
-    if (!hasSnapshot(connectorId))
-      for (const sub of ["loc", "id", `download.${source.format.replace(/\./g, "-")}`]) rmSync(join(target, sub), { recursive: true, force: true });
+    // so up to several gigabytes would stay on disk with nothing to say so. The
+    // download goes in every case: no later run reads it.
+    if (!hasSnapshot(connectorId)) for (const sub of ["loc", "id"]) rmSync(join(target, sub), { recursive: true, force: true });
+    rmSync(join(target, `download.${source.format.replace(/\./g, "-")}`), { force: true });
     throw e;
   } finally {
+    rmSync(join(target, NEXT_INDEX), { recursive: true, force: true });
     release();
   }
 }
@@ -621,7 +632,7 @@ async function ingestLocked(connectorId: string, source: SnapshotSource, opts: I
   const target = dir(connectorId);
   const download = join(target, `download.${source.format.replace(/\./g, "-")}`);
 
-  requireRoom(connectorId, source, target, opts);
+  const beside = requireRoom(connectorId, source, target, opts);
 
   // ---- Fetch ----------------------------------------------------------------
   let used: { url: string; lastModified?: string };
@@ -672,16 +683,27 @@ async function ingestLocked(connectorId: string, source: SnapshotSource, opts: I
   // ulimit, and it is what makes this a single pass over a multi-gigabyte
   // decompressed stream instead of one pass per shard.
   //
-  // `meta.json` GOES FIRST. It is what `hasSnapshot` reads, so it is the claim
-  // that an index exists and is whole — and from the next line on that is no
-  // longer true. Left in place, any failure below (a truncated download, a full
-  // disk, Ctrl-C) kept last month's meta beside this month's half-written
-  // shards, and every lane went on sweeping them as "every company the register
-  // files there". It is written back last, and only by an ingest that finished.
+  // THE NEW SHARDS ARE BUILT BESIDE THE OLD ONES, which are only replaced by an
+  // index that finished: a truncated export used to cost the register that was
+  // working. Where the disk holds one of the two, the old one goes first, and
+  // that is said.
+  //
+  // `meta.json` GOES BEFORE ANY SHARD IT DESCRIBES. It is what `hasSnapshot`
+  // reads, so it is the claim that an index exists and is whole. Left in place
+  // beside half-written shards, every lane went on sweeping them as "every
+  // company the register files there". It is written back last.
   const metaPath = join(target, "meta.json");
-  rmSync(metaPath, { force: true });
-  for (const sub of ["loc", "id"]) rmSync(join(target, sub), { recursive: true, force: true });
-  for (const sub of ["loc", "id"]) mkdirSync(join(target, sub), { recursive: true });
+  const dropOld = () => {
+    rmSync(metaPath, { force: true });
+    for (const sub of ["loc", "id"]) rmSync(join(target, sub), { recursive: true, force: true });
+  };
+  const next = join(target, NEXT_INDEX);
+  rmSync(next, { recursive: true, force: true });
+  if (!beside && hasSnapshot(connectorId)) {
+    note(`ingest: ${connectorId} — the disk does not hold two indexes, so the current one is deleted before the new one is built.`);
+    dropOld();
+  }
+  for (const sub of ["loc", "id"]) mkdirSync(join(next, sub), { recursive: true });
 
   const handles = new Map<string, ReturnType<typeof createWriteStream>>();
   // A write stream reports a full disk as an 'error' event. With no listener
@@ -692,7 +714,7 @@ async function ingestLocked(connectorId: string, source: SnapshotSource, opts: I
     const key = `${index}/${bucket}`;
     let s = handles.get(key);
     if (!s) {
-      s = createWriteStream(join(target, index, `${bucket}.jsonl`), { flags: "a" });
+      s = createWriteStream(join(next, index, `${bucket}.jsonl`), { flags: "a" });
       s.on("error", (e) => {
         writeError ??= e;
       });
@@ -792,6 +814,10 @@ async function ingestLocked(connectorId: string, source: SnapshotSource, opts: I
   // A mapper rejecting most of what it was given is drift, not data. Said out
   // loud rather than left in a ratio nobody computes.
   if (skipped > rows) note(`ingest: ${connectorId} skipped ${skipped} rows and kept ${rows}. That ratio is worth a look — the export's shape may have moved.`);
+
+  dropOld();
+  for (const sub of ["loc", "id"]) renameSync(join(next, sub), join(target, sub));
+  rmSync(next, { recursive: true, force: true });
 
   // Only ever delete what we downloaded. A file the caller pointed us at is
   // theirs, and removing it would be an unpleasant surprise.

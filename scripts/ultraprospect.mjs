@@ -17790,10 +17790,12 @@ function freeBytesAt(path) {
 }
 function requireRoom(connectorId, source2, target, opts) {
   const free = opts.freeBytes ?? freeBytesAt(target);
-  if (free === void 0) return;
+  if (free === void 0) return true;
   const index = opts.limit ? 0 : source2.approxDiskBytes ?? source2.approxBytes * 4;
-  const needed = (opts.fromFile ? 0 : source2.approxBytes) + Math.max(0, index - (snapshotMeta(connectorId)?.bytesOnDisk ?? 0));
-  if (free >= needed) return;
+  const download = opts.fromFile ? 0 : source2.approxBytes;
+  if (free >= download + index) return true;
+  const needed = download + Math.max(0, index - (snapshotMeta(connectorId)?.bytesOnDisk ?? 0));
+  if (free >= needed) return false;
   throw new Error(
     `ingest: ${connectorId} needs about ${GB(needed)} under ${cacheDir()} and ${GB(free)} is free. Nothing was downloaded. Free some space (\`ingest --list\` shows what is cached, \`ingest --country <cc> --forget\` deletes one), or point ULTRAPROSPECT_CACHE_DIR at another disk.`
   );
@@ -17886,6 +17888,7 @@ function refuseUnderNoWrite(command2) {
     { exitCode: 2 }
   );
 }
+var NEXT_INDEX = "next";
 async function ingestSnapshot(connectorId, source2, opts = {}) {
   refuseUnderNoWrite("ingest");
   const target = dir(connectorId);
@@ -17894,10 +17897,11 @@ async function ingestSnapshot(connectorId, source2, opts = {}) {
   try {
     return await ingestLocked(connectorId, source2, opts);
   } catch (e) {
-    if (!hasSnapshot(connectorId))
-      for (const sub of ["loc", "id", `download.${source2.format.replace(/\./g, "-")}`]) rmSync8(join5(target, sub), { recursive: true, force: true });
+    if (!hasSnapshot(connectorId)) for (const sub of ["loc", "id"]) rmSync8(join5(target, sub), { recursive: true, force: true });
+    rmSync8(join5(target, `download.${source2.format.replace(/\./g, "-")}`), { force: true });
     throw e;
   } finally {
+    rmSync8(join5(target, NEXT_INDEX), { recursive: true, force: true });
     release();
   }
 }
@@ -17906,7 +17910,7 @@ async function ingestLocked(connectorId, source2, opts) {
   });
   const target = dir(connectorId);
   const download = join5(target, `download.${source2.format.replace(/\./g, "-")}`);
-  requireRoom(connectorId, source2, target, opts);
+  const beside = requireRoom(connectorId, source2, target, opts);
   let used;
   let source_file;
   if (opts.fromFile) {
@@ -17941,16 +17945,24 @@ async function ingestLocked(connectorId, source2, opts) {
     note(`ingest: ${used.url} (${(statSync2(download).size / 1e6).toFixed(0)} MB${used.lastModified ? `, last modified ${used.lastModified}` : ""})`);
   }
   const metaPath = join5(target, "meta.json");
-  rmSync8(metaPath, { force: true });
-  for (const sub of ["loc", "id"]) rmSync8(join5(target, sub), { recursive: true, force: true });
-  for (const sub of ["loc", "id"]) mkdirSync8(join5(target, sub), { recursive: true });
+  const dropOld = () => {
+    rmSync8(metaPath, { force: true });
+    for (const sub of ["loc", "id"]) rmSync8(join5(target, sub), { recursive: true, force: true });
+  };
+  const next = join5(target, NEXT_INDEX);
+  rmSync8(next, { recursive: true, force: true });
+  if (!beside && hasSnapshot(connectorId)) {
+    note(`ingest: ${connectorId} \u2014 the disk does not hold two indexes, so the current one is deleted before the new one is built.`);
+    dropOld();
+  }
+  for (const sub of ["loc", "id"]) mkdirSync8(join5(next, sub), { recursive: true });
   const handles = /* @__PURE__ */ new Map();
   let writeError;
   const streamFor = (index, bucket2) => {
     const key = `${index}/${bucket2}`;
     let s = handles.get(key);
     if (!s) {
-      s = createWriteStream(join5(target, index, `${bucket2}.jsonl`), { flags: "a" });
+      s = createWriteStream(join5(next, index, `${bucket2}.jsonl`), { flags: "a" });
       s.on("error", (e) => {
         writeError ??= e;
       });
@@ -18024,6 +18036,9 @@ async function ingestLocked(connectorId, source2, opts) {
     throw new Error(`ingest: ${connectorId} mapped 0 of ${skipped} rows. The export's shape has moved \u2014 do not trust the cache, fix the parser.`);
   }
   if (skipped > rows) note(`ingest: ${connectorId} skipped ${skipped} rows and kept ${rows}. That ratio is worth a look \u2014 the export's shape may have moved.`);
+  dropOld();
+  for (const sub of ["loc", "id"]) renameSync4(join5(next, sub), join5(target, sub));
+  rmSync8(next, { recursive: true, force: true });
   if (!opts.fromFile) rmSync8(download, { force: true });
   const meta = {
     connectorId,

@@ -116,6 +116,18 @@ describe("ingest — the disk it takes", () => {
     await expect(ingestSnapshot(CONNECTOR, next, { fromFile: file, freeBytes: 10 })).resolves.toBeDefined();
   });
 
+  it("keeps the index it had when the new export cannot be read to its end", async () => {
+    await ingestSnapshot(CONNECTOR, source([]), { fromFile: file });
+    const before = snapshotMeta(CONNECTOR);
+    const cut = join(cache, "cut.jsonl.bz2");
+    writeFileSync(cut, FIXTURE.subarray(0, Math.floor(FIXTURE.length / 2)));
+    await expect(ingestSnapshot(CONNECTOR, source([]), { fromFile: cut })).rejects.toThrow();
+    expect(before).toBeDefined();
+    expect(snapshotMeta(CONNECTOR)).toEqual(before);
+    for (const sub of ["loc", "id"]) expect(existsSync(join(cache, "snapshots", CONNECTOR, sub)), sub).toBe(true);
+    expect(existsSync(join(cache, "snapshots", CONNECTOR, "next"))).toBe(false);
+  });
+
   it("leaves no half-written index behind when indexing fails, and says where a whole one stays", async () => {
     let seen = 0;
     const parse: SnapshotSource["parse"] = (row) => {
