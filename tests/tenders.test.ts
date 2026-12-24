@@ -594,6 +594,41 @@ describe("awards whose names are not in Latin letters", () => {
   });
 });
 
+describe("a notice with several awards", () => {
+  const release = (awards: { id: string; amount: number; suppliers: string[] }[]) =>
+    releaseToTender(
+      {
+        id: "r1",
+        ocid: "ocds-1",
+        tag: ["award"],
+        buyer: { name: "Leeds City Council" },
+        tender: { title: "Cleaning" },
+        awards: awards.map((a) => ({
+          id: a.id,
+          date: "2026-01-01",
+          value: { amount: a.amount, currency: "GBP" },
+          suppliers: a.suppliers.map((name) => ({ name })),
+        })),
+      },
+      { connectorId: "uk-cf", country: "gb", coverage: "all", now: NOW },
+    )!;
+
+  it("totals every award of a notice, whatever order they come in, and a framework once", () => {
+    const lots = [
+      { id: "1", amount: 100, suppliers: ["Alpha"] },
+      { id: "2", amount: 300, suppliers: ["Beta", "Gamma"] },
+      { id: "3", amount: 50, suppliers: ["Alpha"] },
+    ];
+    for (const awards of [lots, [...lots].reverse()]) {
+      const a = analyseAwards([release(awards)], { now: NOW });
+      expect(a.buyers[0]).toMatchObject({ awards: 1, total: 450, currency: "GBP" });
+      expect(a.suppliers.find((s) => s.name === "Alpha")).toMatchObject({ wins: 1, total: 150 });
+      expect(a.suppliers.find((s) => s.name === "Gamma")).toMatchObject({ wins: 1, total: 300 });
+      expect(a.medians.GBP).toEqual({ median: 100, n: 3 });
+    }
+  });
+});
+
 describe("awards in more than one currency", () => {
   const award = (id: string, amount: number | undefined, currency: string): Tender =>
     tender({

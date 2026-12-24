@@ -36,6 +36,8 @@ export interface AwardRow {
   size?: string;
   value?: number;
   currency?: string;
+  /** The contract the value belongs to: one per award id, or the notice when its source gives none. */
+  contract: string;
   awardedAt?: string;
   durationMonths?: number;
   endsAt?: string;
@@ -63,6 +65,7 @@ export function awardRows(tenders: readonly Tender[]): AwardRow[] {
   const rows: AwardRow[] = [];
   for (const t of tenders) {
     if (t.kind !== "award") continue;
+    const numbered = t.awards.some((a) => a.awardId && a.value);
     for (const a of t.awards) {
       if (!a.supplier.name) continue;
       const { endsAt, basis } = endOf(a);
@@ -77,7 +80,10 @@ export function awardRows(tenders: readonly Tender[]): AwardRow[] {
         supplierId: a.supplier.legalId,
         supplierCountry: a.supplier.country,
         size: a.size,
-        value: a.value?.amount ?? (t.awards.length === 1 ? t.value?.amount : undefined),
+        // A row another source added to a notice whose awards are numbered may
+        // name one of them again: its value is left out rather than counted twice.
+        value: numbered && !a.awardId ? undefined : (a.value?.amount ?? (t.awards.length === 1 ? t.value?.amount : undefined)),
+        contract: JSON.stringify([t.id, a.awardId ?? ""]),
         currency: a.value?.currency ?? t.value?.currency,
         awardedAt: dayOf(a.date) ?? t.publishedAt,
         durationMonths: a.durationMonths,
@@ -176,6 +182,17 @@ export function analyseAwards(tenders: readonly Tender[], opts: { horizonMonths?
   const horizon = addMonths(today, opts.horizonMonths ?? 24);
   const rows = awardRows(tenders);
 
+  // One value per contract, not per supplier: a framework with four winners is
+  // one contract. And not per notice either: with only the first award of each
+  // counted, the totals depended on the order the source listed them in.
+  const counted = new Set<string>();
+  const firstOf = (group: string, r: AwardRow): boolean => {
+    const key = `${group} ${r.contract}`;
+    if (!r.value || counted.has(key)) return false;
+    counted.add(key);
+    return true;
+  };
+
   const suppliers = new Map<string, SupplierStat>();
   for (const r of rows) {
     const key = supplierKey(r);
@@ -191,14 +208,13 @@ export function analyseAwards(tenders: readonly Tender[], opts: { horizonMonths?
       byNameOnly: !r.supplierId,
       notices: [],
     };
-    const first = !s.notices.includes(r.tenderId);
-    if (first) s.notices.push(r.tenderId);
+    if (!s.notices.includes(r.tenderId)) s.notices.push(r.tenderId);
     s.wins = s.notices.length;
     // The total's currency is that of the first award that HAS a value. Taken
     // from the supplier's first row regardless, a row with no published value
     // left it unset, and every later amount — euros, pounds — was then summed
     // into one number printed with no currency at all.
-    if (first && r.value) {
+    if (r.value && firstOf(`supplier ${key}`, r)) {
       if (!s.total) s.currency = r.currency;
       if (s.currency === r.currency) s.total += r.value;
     }
@@ -213,10 +229,9 @@ export function analyseAwards(tenders: readonly Tender[], opts: { horizonMonths?
   for (const r of rows) {
     const key = `${r.country}:${nameKey(r.buyer)}`;
     const b = buyers.get(key) ?? { name: r.buyer, awards: 0, total: 0, currency: r.currency, suppliers: [], lastAward: undefined, notices: [] };
-    const firstForBuyer = !b.notices.includes(r.tenderId);
-    if (firstForBuyer) b.notices.push(r.tenderId);
+    if (!b.notices.includes(r.tenderId)) b.notices.push(r.tenderId);
     b.awards = b.notices.length;
-    if (firstForBuyer && r.value) {
+    if (r.value && firstOf(`buyer ${key}`, r)) {
       if (!b.total) b.currency = r.currency;
       if (b.currency === r.currency) b.total += r.value;
     }
@@ -226,11 +241,8 @@ export function analyseAwards(tenders: readonly Tender[], opts: { horizonMonths?
   }
 
   const byCurrency = new Map<string, number[]>();
-  // One value per notice, not per supplier: a framework with four winners is one contract.
-  const seen = new Set<string>();
   for (const r of rows) {
-    if (!r.value || !r.currency || seen.has(r.tenderId)) continue;
-    seen.add(r.tenderId);
+    if (!r.value || !r.currency || !firstOf("median", r)) continue;
     byCurrency.set(r.currency, [...(byCurrency.get(r.currency) ?? []), r.value]);
   }
   const medians = Object.fromEntries([...byCurrency].map(([c, xs]) => [c, { median: median(xs), n: xs.length }]));
@@ -289,7 +301,7 @@ export function awardsMarkdown(a: AwardAnalysis, opts: { truncated: boolean; gap
 
   if (Object.keys(a.medians).length) {
     lines.push("", "## Contract values", "");
-    for (const [c, m] of Object.entries(a.medians)) lines.push(`- median ${fmt(m.median)} ${md(c)}, over ${m.n} notice(s) that publish a value`);
+    for (const [c, m] of Object.entries(a.medians)) lines.push(`- median ${fmt(m.median)} ${md(c)}, over ${m.n} contract(s) that publish a value`);
   }
 
   lines.push("", `## Coming back to market — ${FORECAST_LABEL}`, "");

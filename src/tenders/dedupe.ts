@@ -68,7 +68,8 @@ export function dedupeTenders(input: readonly Tender[]): DedupeOutcome {
       if (!hit.documentsUrl && t.documentsUrl) hit.documentsUrl = t.documentsUrl;
       if (!hit.criteria.length && t.criteria.length) hit.criteria = t.criteria;
       if (!hit.places.length && t.places.length) hit.places = t.places;
-      for (const a of t.awards) if (a.supplier.legalId && !hit.awards.some((x) => x.supplier.legalId === a.supplier.legalId)) hit.awards.push(a);
+      for (const a of t.awards)
+        if (a.supplier.legalId && !hit.awards.some((x) => x.supplier.legalId === a.supplier.legalId)) hit.awards.push({ ...a, awardId: undefined });
       // An award known only by name on one side gains an identifier from the other.
       for (const a of hit.awards) {
         if (a.supplier.legalId) continue;

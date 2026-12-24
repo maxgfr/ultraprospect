@@ -54,6 +54,8 @@ export interface TenderParty {
 export interface TenderAward {
   supplier: TenderParty;
   value?: Money;
+  /** The source's own id of the award. Suppliers under one id share its value: a framework is one contract. */
+  awardId?: string;
   /** When the contract was awarded or concluded, as published. */
   date?: string;
   /** The contract's duration in months, ONLY when the notice states one. */

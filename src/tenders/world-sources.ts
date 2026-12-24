@@ -561,6 +561,7 @@ export function prozorroToTender(d: any): Tender | undefined {
           country: iso2(s?.address?.countryName) ?? "ua",
         },
         value: money(a?.value?.amount, a?.value?.currency, false),
+        awardId: a?.id === undefined ? undefined : String(a.id),
         date: dayOf(a?.date),
       })),
     );

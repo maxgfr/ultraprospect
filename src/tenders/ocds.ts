@@ -129,6 +129,7 @@ export function releaseToTender(release: any, ctx: OcdsContext): Tender | undefi
           city: party?.address?.locality,
         },
         value,
+        awardId: a?.id === undefined ? undefined : String(a.id),
         date: dayOf(contract?.dateSigned ?? a?.date),
         durationMonths: monthsOfPeriod(period) ?? contractPeriodMonths,
         endDate: dayOf(period?.endDate),

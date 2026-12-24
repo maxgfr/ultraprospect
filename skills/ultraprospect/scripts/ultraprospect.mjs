@@ -21267,6 +21267,7 @@ function releaseToTender(release, ctx) {
           city: party?.address?.locality
         },
         value: value2,
+        awardId: a?.id === void 0 ? void 0 : String(a.id),
         date: dayOf(contract?.dateSigned ?? a?.date),
         durationMonths: monthsOfPeriod(period) ?? contractPeriodMonths,
         endDate: dayOf(period?.endDate),
@@ -22098,6 +22099,7 @@ function prozorroToTender(d) {
         country: iso2(s?.address?.countryName) ?? "ua"
       },
       value: money(a?.value?.amount, a?.value?.currency, false),
+      awardId: a?.id === void 0 ? void 0 : String(a.id),
       date: dayOf(a?.date)
     }))
   );
@@ -28216,6 +28218,7 @@ function awardRows(tenders) {
   const rows = [];
   for (const t of tenders) {
     if (t.kind !== "award") continue;
+    const numbered = t.awards.some((a) => a.awardId && a.value);
     for (const a of t.awards) {
       if (!a.supplier.name) continue;
       const { endsAt, basis } = endOf(a);
@@ -28230,7 +28233,10 @@ function awardRows(tenders) {
         supplierId: a.supplier.legalId,
         supplierCountry: a.supplier.country,
         size: a.size,
-        value: a.value?.amount ?? (t.awards.length === 1 ? t.value?.amount : void 0),
+        // A row another source added to a notice whose awards are numbered may
+        // name one of them again: its value is left out rather than counted twice.
+        value: numbered && !a.awardId ? void 0 : a.value?.amount ?? (t.awards.length === 1 ? t.value?.amount : void 0),
+        contract: JSON.stringify([t.id, a.awardId ?? ""]),
         currency: a.value?.currency ?? t.value?.currency,
         awardedAt: dayOf(a.date) ?? t.publishedAt,
         durationMonths: a.durationMonths,
@@ -28269,6 +28275,13 @@ function analyseAwards(tenders, opts = {}) {
   const today2 = now.toISOString().slice(0, 10);
   const horizon = addMonths(today2, opts.horizonMonths ?? 24);
   const rows = awardRows(tenders);
+  const counted = /* @__PURE__ */ new Set();
+  const firstOf = (group, r) => {
+    const key = `${group} ${r.contract}`;
+    if (!r.value || counted.has(key)) return false;
+    counted.add(key);
+    return true;
+  };
   const suppliers = /* @__PURE__ */ new Map();
   for (const r of rows) {
     const key = supplierKey(r);
@@ -28284,10 +28297,9 @@ function analyseAwards(tenders, opts = {}) {
       byNameOnly: !r.supplierId,
       notices: []
     };
-    const first = !s.notices.includes(r.tenderId);
-    if (first) s.notices.push(r.tenderId);
+    if (!s.notices.includes(r.tenderId)) s.notices.push(r.tenderId);
     s.wins = s.notices.length;
-    if (first && r.value) {
+    if (r.value && firstOf(`supplier ${key}`, r)) {
       if (!s.total) s.currency = r.currency;
       if (s.currency === r.currency) s.total += r.value;
     }
@@ -28301,10 +28313,9 @@ function analyseAwards(tenders, opts = {}) {
   for (const r of rows) {
     const key = `${r.country}:${nameKey(r.buyer)}`;
     const b = buyers.get(key) ?? { name: r.buyer, awards: 0, total: 0, currency: r.currency, suppliers: [], lastAward: void 0, notices: [] };
-    const firstForBuyer = !b.notices.includes(r.tenderId);
-    if (firstForBuyer) b.notices.push(r.tenderId);
+    if (!b.notices.includes(r.tenderId)) b.notices.push(r.tenderId);
     b.awards = b.notices.length;
-    if (firstForBuyer && r.value) {
+    if (r.value && firstOf(`buyer ${key}`, r)) {
       if (!b.total) b.currency = r.currency;
       if (b.currency === r.currency) b.total += r.value;
     }
@@ -28313,10 +28324,8 @@ function analyseAwards(tenders, opts = {}) {
     buyers.set(key, b);
   }
   const byCurrency = /* @__PURE__ */ new Map();
-  const seen = /* @__PURE__ */ new Set();
   for (const r of rows) {
-    if (!r.value || !r.currency || seen.has(r.tenderId)) continue;
-    seen.add(r.tenderId);
+    if (!r.value || !r.currency || !firstOf("median", r)) continue;
     byCurrency.set(r.currency, [...byCurrency.get(r.currency) ?? [], r.value]);
   }
   const medians = Object.fromEntries([...byCurrency].map(([c, xs]) => [c, { median: median(xs), n: xs.length }]));
@@ -28365,7 +28374,7 @@ function awardsMarkdown(a, opts) {
     );
   if (Object.keys(a.medians).length) {
     lines.push("", "## Contract values", "");
-    for (const [c, m] of Object.entries(a.medians)) lines.push(`- median ${fmt(m.median)} ${mdInline(c)}, over ${m.n} notice(s) that publish a value`);
+    for (const [c, m] of Object.entries(a.medians)) lines.push(`- median ${fmt(m.median)} ${mdInline(c)}, over ${m.n} contract(s) that publish a value`);
   }
   lines.push("", `## Coming back to market \u2014 ${FORECAST_LABEL}`, "");
   lines.push(
@@ -29494,7 +29503,8 @@ function dedupeTenders(input) {
       if (!hit.documentsUrl && t.documentsUrl) hit.documentsUrl = t.documentsUrl;
       if (!hit.criteria.length && t.criteria.length) hit.criteria = t.criteria;
       if (!hit.places.length && t.places.length) hit.places = t.places;
-      for (const a of t.awards) if (a.supplier.legalId && !hit.awards.some((x) => x.supplier.legalId === a.supplier.legalId)) hit.awards.push(a);
+      for (const a of t.awards)
+        if (a.supplier.legalId && !hit.awards.some((x) => x.supplier.legalId === a.supplier.legalId)) hit.awards.push({ ...a, awardId: void 0 });
       for (const a of hit.awards) {
         if (a.supplier.legalId) continue;
         const twin = t.awards.find((x) => x.supplier.legalId && nameSimilarity(x.supplier.name, a.supplier.name) >= 0.85);
