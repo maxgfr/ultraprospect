@@ -2,6 +2,51 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.20.6](https://github.com/maxgfr/ultraprospect/compare/v3.20.5...v3.20.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ats:** date a Greenhouse opening from its first publication, not its last edit ([37b259e](https://github.com/maxgfr/ultraprospect/commit/37b259eb892b2d259100a66a2c6f1fbff99eeba8))
+* **ats:** find the Greenhouse board a site embeds with a script ([9614dbb](https://github.com/maxgfr/ultraprospect/commit/9614dbba2734c98513fd1c4f74013be3e82988e4))
+* **ats:** read a Lever board hosted on its European instance ([bd30375](https://github.com/maxgfr/ultraprospect/commit/bd303751a1f08da5e0c00365a4515d6f231f881d))
+* **awards:** count every award of a notice, in whatever order they come ([ad60716](https://github.com/maxgfr/ultraprospect/commit/ad607162785ab07748b1b2e742d4dd09006710f4))
+* **awards:** find the buyer asked for whatever its accents ([07a47fc](https://github.com/maxgfr/ultraprospect/commit/07a47fcd027569b8399a9397a9bcaac0489775c4))
+* **awards:** keep suppliers and buyers apart when their names are not in Latin letters ([37f201d](https://github.com/maxgfr/ultraprospect/commit/37f201d51e6625a04a0b4ca75969ae7fc876b212))
+* **companies-house:** keep a company that is active with a proposal to strike it off ([6148af2](https://github.com/maxgfr/ultraprospect/commit/6148af2d9bda6951587c3503ef1c1f75b69396cd))
+* **companies-house:** write the dates of the export as ISO dates ([6bfb117](https://github.com/maxgfr/ultraprospect/commit/6bfb117c0132bb70974f544bf005f3419b057d6b))
+* **confirm:** hold no officer in the worklist of a run scanned without people ([21ba855](https://github.com/maxgfr/ultraprospect/commit/21ba85578997880c96da71d432aa4190ea89a396))
+* **contacts:** drop the bracketed zero of an international phone number ([908af46](https://github.com/maxgfr/ultraprospect/commit/908af4650ec56cbb8273d2985d5a06fe45ee98a3))
+* **engine:** update shared engines and maintenance tool ([099d34f](https://github.com/maxgfr/ultraprospect/commit/099d34fe1693f83d372f343b1ae5963e493aa7fe))
+* **enrich:** read the registration number the country of the run puts on a site ([6380847](https://github.com/maxgfr/ultraprospect/commit/638084784b7dbc74019e808fc67382047c93b984))
+* **fixture:** record the establishments withheld from publication ([515f831](https://github.com/maxgfr/ultraprospect/commit/515f8314d852cd1a10ff3ce86c25920b3374051e))
+* **html:** hide the open panel of a row the filter hides ([a3c0488](https://github.com/maxgfr/ultraprospect/commit/a3c048862abafdd509acf61d75318ae26aebff44))
+* **ingest:** keep the working index when its replacement fails ([16e3692](https://github.com/maxgfr/ultraprospect/commit/16e3692df39c99d3a3e98ab0de75e60d77f385f8))
+* **krs:** read the activity of a Polish company ([9603e96](https://github.com/maxgfr/ultraprospect/commit/9603e96aa80cf9c45c6273121025cb867be37aaa))
+* **legal:** read a SIREN or SIRET without the digits that follow it ([ecf2fd4](https://github.com/maxgfr/ultraprospect/commit/ecf2fd487a8ce76cd14ff9fbed7e976c8210a918))
+* **match:** fold the letters that carry no separate accent ([0f02848](https://github.com/maxgfr/ultraprospect/commit/0f028487516416094ce6d88c01847841961c1f6a))
+* **match:** refuse a verdict whose decision is not true or false ([067f11a](https://github.com/maxgfr/ultraprospect/commit/067f11ae810aa70195292fdb37df3e6d72b974fc))
+* **no-people:** mask a name whatever white space separates it ([66cbeb9](https://github.com/maxgfr/ultraprospect/commit/66cbeb9f5171725be6b659576ad1e9c5f9ee3c77))
+* **people:** keep a person whose name only contains the letters of the town ([cc7fcc7](https://github.com/maxgfr/ultraprospect/commit/cc7fcc7535e501fc9fbb0a08283c94c98f630287))
+* **prozorro:** report the tenders that could not be opened ([2c6ebc0](https://github.com/maxgfr/ultraprospect/commit/2c6ebc00c478d6edc388e352692b67faa6639368))
+* **render:** never write the ledger of decisions back ([0f4636b](https://github.com/maxgfr/ultraprospect/commit/0f4636b44ee1389e983ff9094be969cb600d38e2))
+* **resolve:** keep the untagged hits of a pool where some name their place ([755e743](https://github.com/maxgfr/ultraprospect/commit/755e74306fd3fa0d6ea2665650d2484d7bbc4bb1))
+* **sirene:** keep the withheld establishments of a box sweep ([9502ee9](https://github.com/maxgfr/ultraprospect/commit/9502ee9c59a0b673e74a12435c44cccd83c9d8fa))
+* **sirene:** sweep Paris, Lyon and Marseille by their arrondissements ([3f5ee6d](https://github.com/maxgfr/ultraprospect/commit/3f5ee6ddf4380da8bd4053da9baa6e563f2547b4))
+* **ted:** never give a winner the identifier of another company ([b6d131a](https://github.com/maxgfr/ultraprospect/commit/b6d131aa2854c4b304070d7a7cb89f902981de0b))
+* **tenders:** ask for each keyword where a source reads several as all of them ([94cbe04](https://github.com/maxgfr/ultraprospect/commit/94cbe04d4fb7fd8a329a75e628c62f897e009965))
+* **tenders:** keep the verdict and the pages of a notice merged into another ([b97f5ae](https://github.com/maxgfr/ultraprospect/commit/b97f5aec1d4c881741998811e82770cae3ace5dc))
+* **tenders:** read a CPV code that carries its check digit ([b50c923](https://github.com/maxgfr/ultraprospect/commit/b50c923ed1473c313d5f75eb8049a3ac111c06b5))
+* **tenders:** read an archive of documents from memory, not from a temporary file ([accc4ea](https://github.com/maxgfr/ultraprospect/commit/accc4eaa083ead23d135b25daa8beeb02bfd87fd))
+* **tenders:** read the date after its label on a page whose accents are written apart ([b31838e](https://github.com/maxgfr/ultraprospect/commit/b31838e8b2b904ff565663cab7eea4497d2b240c))
+* **tenders:** refuse a wrong deadline beside the right date of something else ([b2e946b](https://github.com/maxgfr/ultraprospect/commit/b2e946b2bade03f813efbac2dbcd471f74a41a6c))
+* **tenders:** refuse a wrong submission deadline in the compliance table ([3e4acf0](https://github.com/maxgfr/ultraprospect/commit/3e4acf073e6ee4ebd132826d8a2af3469e8a22d0))
+* **tenders:** report an empty entry of a verdict file instead of crashing on it ([2a88f79](https://github.com/maxgfr/ultraprospect/commit/2a88f79d584fd74d7d7d3cbffe6ec7c62089bc38))
+* **tenders:** say a source is partial when more matched than the limit keeps ([0b52848](https://github.com/maxgfr/ultraprospect/commit/0b52848f090381fbe8ff313c5a521440adaa1e8d))
+* **tenders:** sort the values of the page as amounts, not as text ([891b21f](https://github.com/maxgfr/ultraprospect/commit/891b21fe59bb658a7f2551486af08d1f17c52adc))
+* **tenders:** stay in the month asked for when it is shorter than the day ([59b8fd1](https://github.com/maxgfr/ultraprospect/commit/59b8fd16f237fc298d1e67de2bef4e07e4bd96f1))
+* **watch:** leave a cancelled call out of the ones closing soon ([93e8c41](https://github.com/maxgfr/ultraprospect/commit/93e8c4111cb07384297168824e0761160f6c098a))
+
 ## [3.20.5](https://github.com/maxgfr/ultraprospect/compare/v3.20.4...v3.20.5) (2026-12-23)
 
 
