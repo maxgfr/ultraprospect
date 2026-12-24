@@ -370,6 +370,7 @@ async function enrichOne(
     roleFilter: opts.roleFilter,
     termLexicon: opts.termLexicon,
     termRoles: opts.termRoles,
+    countryCode: opts.countryCode,
   });
 
   return { pages: fetched.map((f) => f.record), jobs: jobs.length, reachable: true };

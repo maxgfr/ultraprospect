@@ -138,3 +138,12 @@ describe("tier 1 finds the legal notice a site does not link", () => {
     expect(requested).toEqual(["https://beispiel.example/", "https://beispiel.example/impressum"]);
   });
 });
+
+describe("the registration number on the site", () => {
+  it("is the country's own number", async () => {
+    site = { "/": "Example Ltd. Registered in England, company number 01234567." };
+    const p = company();
+    await runEnrich("/nowhere", [p], newPageStore(), { tier: 1, countryCode: "gb" });
+    expect(p.signals?.legalIdOnSite).toBe("01234567");
+  });
+});
