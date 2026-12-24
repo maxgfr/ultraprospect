@@ -248,7 +248,10 @@ function sicOf(text: string | undefined): { code?: string; section?: string; adm
 function statusOf(raw: string | undefined): "active" | "ceased" | "unknown" {
   const s = raw?.trim().toLowerCase();
   if (!s) return "unknown";
-  return s === "active" ? "active" : "ceased";
+  // "Active - Proposal to Strike off" is a company still on the register, which
+  // the live API calls "active" too. It is one row in twenty of the real file
+  // (1 647 of 36 555, 2026-12-24), and every one was left out as closed.
+  return s === "active" || s.startsWith("active - ") ? "active" : "ceased";
 }
 
 export const companiesHouseSnapshot: SnapshotSource = {

@@ -18670,7 +18670,7 @@ function sicOf(text3) {
 function statusOf4(raw) {
   const s = raw?.trim().toLowerCase();
   if (!s) return "unknown";
-  return s === "active" ? "active" : "ceased";
+  return s === "active" || s.startsWith("active - ") ? "active" : "ceased";
 }
 var companiesHouseSnapshot = {
   format: "csv.zip",

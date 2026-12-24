@@ -513,3 +513,13 @@ describe("decoding a register export that arrives in pieces", () => {
     for (const pair of splits(bytes)) expect([...decodedLines(pair)], `split at byte ${pair[0]!.length}`).toEqual(whole);
   });
 });
+
+describe("the Companies House export, as it is really written", () => {
+  const row = (over: Record<string, string>) => companiesHouseSnapshot.parse({ CompanyName: "A LTD", CompanyNumber: "00000001", ...over })!.record;
+
+  it("does not file a company that is only proposed to be struck off as ceased", () => {
+    expect(row({ CompanyStatus: "Active - Proposal to Strike off" }).status).toBe("active");
+    expect(row({ CompanyStatus: "Active" }).status).toBe("active");
+    expect(row({ CompanyStatus: "Liquidation" }).status).toBe("ceased");
+  });
+});
