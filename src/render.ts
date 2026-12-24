@@ -14,10 +14,10 @@ import { collectEvidence } from "./excerpts.js";
 import { buildHtml, HTML_ROW_CAP } from "./html.js";
 import { buildReport } from "./report.js";
 import { ranked } from "./score.js";
-import { feedbackSelection, readFeedback } from "./feedback.js";
+import { FEEDBACK_FILE, feedbackSelection, readFeedback } from "./feedback.js";
 import { bindsOptedOut, type OptOutSummary, markDeclaredObjectors, optOutOf, optOutReasons, readOptedOut, splitOptedOut } from "./opt-out.js";
 import { bindsNoPeople, withoutPeople } from "./no-people.js";
-import { readJsonSafe } from "./engine.js";
+import { isNoWrite, readJsonSafe, writeArtifact } from "./engine.js";
 import type { RegistryRecord } from "./registry/types.js";
 import type { Place, RunManifest } from "./types.js";
 
@@ -167,8 +167,19 @@ export function buildAll(places: readonly Place[], manifest: RunManifest, opts: 
     { path: "index.html", content: buildHtml(places, manifest, { ...ctx, selection, optOut }) },
   ];
   // The user's own notes, free text too. The run keeps its copy.
-  if (feedback?.entries.length && !noPeople) files.push({ path: "FEEDBACK.json", content: JSON.stringify(feedback, null, 2) + "\n" });
+  if (feedback?.entries.length && !noPeople) files.push({ path: FEEDBACK_FILE, content: JSON.stringify(feedback, null, 2) + "\n" });
   const privacy = noPeople ? undefined : buildPrivacyNote(places, manifest);
   if (privacy) files.push({ path: "PRIVACY.md", content: privacy });
   return { files, selection, optOut, withheldDossiers: noPeople ? dossiers.size : 0 };
+}
+
+/**
+ * Write what `buildAll` built, except the ledger of decisions.
+ *
+ * It is already in the run, where `feedback --apply` keeps it. Written back as
+ * it was read, it erased a decision imported in between. With writing off the
+ * files are printed, and it is printed with them.
+ */
+export function writeDeliverables(runDir: string, files: RenderOutcome["files"]): void {
+  for (const file of files) if (file.path !== FEEDBACK_FILE || isNoWrite()) writeArtifact(join(runDir, file.path), file.content);
 }

@@ -8,6 +8,8 @@ import { writeArtifact } from "./engine.js";
 import type { Place } from "./types.js";
 import { identityOf } from "./watch.js";
 
+/** The decisions of a run. Only an import writes it. */
+export const FEEDBACK_FILE = "FEEDBACK.json";
 export const FEEDBACK_KINDS = ["wrong-company", "wrong-site", "wrong-contact", "exclude", "useful"] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
 export interface FeedbackSource {
@@ -97,7 +99,7 @@ function parseLedger(input: unknown): FeedbackLedger {
 }
 
 export function readFeedback(runDir: string): FeedbackLedger {
-  const file = join(runDir, "FEEDBACK.json");
+  const file = join(runDir, FEEDBACK_FILE);
   return existsSync(file) ? parseLedger(JSON.parse(readFileSync(file, "utf8"))) : { schemaVersion: 1, entries: [] };
 }
 
@@ -131,7 +133,7 @@ export function importFeedback(runDir: string, places: readonly Place[], input: 
     byId.set(entry.id, entry);
   }
   const ledger: FeedbackLedger = { schemaVersion: 1, entries: [...byId.values()] };
-  writeArtifact(join(runDir, "FEEDBACK.json"), JSON.stringify(ledger, null, 2) + "\n");
+  writeArtifact(join(runDir, FEEDBACK_FILE), JSON.stringify(ledger, null, 2) + "\n");
   return ledger;
 }
 

@@ -64,7 +64,7 @@ import { applyFit, ranked, scoreAll } from "./score.js";
 import { parseMinFit } from "./csv.js";
 import { buildDossierPacket, dossierPathFor, syncDossierCount } from "./dossier.js";
 import { formatReport, runCheck } from "./check.js";
-import { buildAll } from "./render.js";
+import { buildAll, writeDeliverables } from "./render.js";
 import { buildDelta, diffRuns } from "./watch.js";
 import { createAdapter } from "./mcp/adapter.js";
 import { emitOrchestration } from "./orchestrate.js";
@@ -1276,7 +1276,7 @@ async function cmdRender(values: Record<string, string>, bools: ReadonlySet<stri
     includeOptedOut: bools.has("include-opted-out"),
   });
 
-  for (const file of outcome.files) writeArtifact(join(runDir, file.path), file.content);
+  writeDeliverables(runDir, outcome.files);
 
   if (bools.has("json"))
     out(

@@ -20108,6 +20108,7 @@ function buildDelta(delta, before, after) {
 }
 
 // src/feedback.ts
+var FEEDBACK_FILE = "FEEDBACK.json";
 var FEEDBACK_KINDS = ["wrong-company", "wrong-site", "wrong-contact", "exclude", "useful"];
 function feedbackSource(place) {
   const identity = identityOf(place);
@@ -20157,7 +20158,7 @@ function parseLedger(input) {
   return { schemaVersion: 1, entries };
 }
 function readFeedback(runDir) {
-  const file = join8(runDir, "FEEDBACK.json");
+  const file = join8(runDir, FEEDBACK_FILE);
   return existsSync14(file) ? parseLedger(JSON.parse(readFileSync16(file, "utf8"))) : { schemaVersion: 1, entries: [] };
 }
 function validateSource(entry, places) {
@@ -20187,7 +20188,7 @@ function importFeedback(runDir, places, input) {
     byId.set(entry.id, entry);
   }
   const ledger = { schemaVersion: 1, entries: [...byId.values()] };
-  writeArtifact(join8(runDir, "FEEDBACK.json"), JSON.stringify(ledger, null, 2) + "\n");
+  writeArtifact(join8(runDir, FEEDBACK_FILE), JSON.stringify(ledger, null, 2) + "\n");
   return ledger;
 }
 function feedbackSelection(places, ledger) {
@@ -28162,10 +28163,13 @@ function buildAll(places, manifest, opts = {}) {
     { path: "REPORT.md", content: buildReport(places, manifest, { selection, optOut }) },
     { path: "index.html", content: buildHtml(places, manifest, { ...ctx, selection, optOut }) }
   ];
-  if (feedback?.entries.length && !noPeople) files.push({ path: "FEEDBACK.json", content: JSON.stringify(feedback, null, 2) + "\n" });
+  if (feedback?.entries.length && !noPeople) files.push({ path: FEEDBACK_FILE, content: JSON.stringify(feedback, null, 2) + "\n" });
   const privacy = noPeople ? void 0 : buildPrivacyNote(places, manifest);
   if (privacy) files.push({ path: "PRIVACY.md", content: privacy });
   return { files, selection, optOut, withheldDossiers: noPeople ? dossiers.size : 0 };
+}
+function writeDeliverables(runDir, files) {
+  for (const file of files) if (file.path !== FEEDBACK_FILE || isNoWrite()) writeArtifact(join26(runDir, file.path), file.content);
 }
 
 // src/mcp/adapter.ts
@@ -30839,7 +30843,7 @@ ${JSON.stringify({ ok: report2.ok, errors: report2.errors, warnings: report2.war
             csvRaw: args.csvRaw === true,
             includeOptedOut: args.includeOptedOut === true
           });
-          for (const file of outcome.files) writeArtifact(join33(runDir, file.path), file.content);
+          writeDeliverables(runDir, outcome.files);
           return {
             text: JSON.stringify(
               {
@@ -32598,7 +32602,7 @@ async function cmdRender(values, bools) {
     csvRaw: bools.has("csv-raw"),
     includeOptedOut: bools.has("include-opted-out")
   });
-  for (const file of outcome.files) writeArtifact(join35(runDir, file.path), file.content);
+  writeDeliverables(runDir, outcome.files);
   if (bools.has("json"))
     out(
       jsonLine({

@@ -41,7 +41,7 @@ import { enrichable, persistEnrich, runEnrich } from "../enrich.js";
 import { holdNoPeople, noPeopleNote } from "../no-people.js";
 import { newPageStore } from "../pages.js";
 import { parseMinFit } from "../csv.js";
-import { buildAll } from "../render.js";
+import { buildAll, writeDeliverables } from "../render.js";
 import { CONNECTORS, servesCountry } from "../registry/index.js";
 import { ingestSnapshot, listSnapshots, type SnapshotSource } from "../snapshot.js";
 import { buildDelta, diffRuns } from "../watch.js";
@@ -567,7 +567,7 @@ export function createAdapter(): McpAdapter {
             csvRaw: args.csvRaw === true,
             includeOptedOut: args.includeOptedOut === true,
           });
-          for (const file of outcome.files) writeArtifact(join(runDir, file.path), file.content);
+          writeDeliverables(runDir, outcome.files);
           return {
             text: JSON.stringify(
               {
