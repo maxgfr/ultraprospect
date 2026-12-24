@@ -615,6 +615,7 @@ export const uaProzorro: TenderConnector = {
     const out: Tender[] = [];
     let url: string | undefined = `${PROZORRO}?descending=1&limit=100`;
     let read = 0;
+    let unopened = 0;
     const budget = Math.min(2000, q.limit * 8);
     while (url && read < budget && out.length < q.limit) {
       const res = await getJson(url);
@@ -624,6 +625,7 @@ export const uaProzorro: TenderConnector = {
         if (read >= budget || out.length >= q.limit) break;
         read += 1;
         const one = await getJson(`${PROZORRO}/${id}`);
+        if (!one.ok) unopened += 1;
         const t = one.ok ? prozorroToTender(one.data?.data) : undefined;
         // No early stop on the creation date: the list is ordered by MODIFICATION
         // date, so an old tender modified today sits among new ones. Stopping at
@@ -635,11 +637,14 @@ export const uaProzorro: TenderConnector = {
       if (!ids.length) url = undefined;
     }
     // Pages remain: the lane is partial, whichever budget stopped it.
-    const truncated = Boolean(url);
+    const reasons = [
+      url ? `Prozorro lists ids only; ${read} tenders were opened one by one before the budget ran out` : "",
+      unopened ? `${unopened} listed tender(s) could not be opened` : "",
+    ].filter(Boolean);
     return {
       tenders: out,
-      truncated,
-      reason: truncated ? `Prozorro lists ids only; ${read} tenders were opened one by one before the budget ran out` : undefined,
+      truncated: reasons.length > 0,
+      reason: reasons.join("; ") || undefined,
     };
   },
   async canary() {

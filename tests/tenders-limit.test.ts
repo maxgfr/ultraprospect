@@ -11,11 +11,12 @@ vi.mock("../src/engine.js", async (importOriginal) => ({
   awaitHostSlot: async () => {},
   httpJson: async (_method: string, url: string, body: unknown) => {
     asked.push(url);
-    return { ok: true, status: 200, data: answer(url, body) };
+    const data = answer(url, body);
+    return data === undefined ? { ok: false, status: 502, error: "HTTP 502" } : { ok: true, status: 200, data };
   },
 }));
 
-const { brPncp, coSecop, usSam, usUsaspending, wwWorldBank } = await import("../src/tenders/world-sources.js");
+const { brPncp, coSecop, uaProzorro, usSam, usUsaspending, wwWorldBank } = await import("../src/tenders/world-sources.js");
 const { gbFts } = await import("../src/tenders/ocds-sources.js");
 
 const fx = (name: string) => JSON.parse(readFileSync(join(__dirname, "fixtures", "tenders", name), "utf8"));
@@ -73,5 +74,18 @@ describe("a source that reads several keywords as all of them", () => {
     const out = await source.search({ ...all, keywords: ["software", "aseo"], kinds: ["call"], limit: 10 });
     expect(out.tenders.map((t) => t.noticeId)).toEqual(["software", "aseo"]);
     expect(out.truncated).toBe(false);
+  });
+});
+
+describe("Prozorro, whose tenders are opened one by one", () => {
+  it("says the lane is partial when one of them could not be opened", async () => {
+    answer = (url) => {
+      if (url.includes("?")) return { data: url.includes("offset") ? [] : [{ id: "a" }, { id: "b" }], next_page: { uri: `${url}&offset=1` } };
+      return url.endsWith("/a") ? { data: { tenderID: "UA-1", title: "Road", status: "active.tendering" } } : undefined;
+    };
+    const out = await uaProzorro.search({ ...all, kinds: ["call"], limit: 5 });
+    expect(out.tenders).toHaveLength(1);
+    expect(out.truncated).toBe(true);
+    expect(out.reason).toBe("1 listed tender(s) could not be opened");
   });
 });

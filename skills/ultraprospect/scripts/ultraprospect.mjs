@@ -22118,6 +22118,7 @@ var uaProzorro = {
     const out2 = [];
     let url = `${PROZORRO}?descending=1&limit=100`;
     let read2 = 0;
+    let unopened = 0;
     const budget = Math.min(2e3, q.limit * 8);
     while (url && read2 < budget && out2.length < q.limit) {
       const res = await getJson2(url);
@@ -22127,17 +22128,21 @@ var uaProzorro = {
         if (read2 >= budget || out2.length >= q.limit) break;
         read2 += 1;
         const one = await getJson2(`${PROZORRO}/${id}`);
+        if (!one.ok) unopened += 1;
         const t = one.ok ? prozorroToTender(one.data?.data) : void 0;
         if (t && keepByQuery(t, q)) out2.push(t);
       }
       url = res.data?.next_page?.uri;
       if (!ids.length) url = void 0;
     }
-    const truncated = Boolean(url);
+    const reasons = [
+      url ? `Prozorro lists ids only; ${read2} tenders were opened one by one before the budget ran out` : "",
+      unopened ? `${unopened} listed tender(s) could not be opened` : ""
+    ].filter(Boolean);
     return {
       tenders: out2,
-      truncated,
-      reason: truncated ? `Prozorro lists ids only; ${read2} tenders were opened one by one before the budget ran out` : void 0
+      truncated: reasons.length > 0,
+      reason: reasons.join("; ") || void 0
     };
   },
   async canary() {
