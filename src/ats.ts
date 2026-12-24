@@ -175,7 +175,7 @@ export async function fetchBoard(board: AtsBoard): Promise<JobPosting[]> {
         title: text(j.title) ?? "(untitled)",
         url: text(j.absolute_url),
         location: text(j.location?.name),
-        postedAt: text(j.updated_at),
+        postedAt: text(j.first_published) ?? text(j.updated_at),
         via,
       }));
     }

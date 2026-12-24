@@ -412,3 +412,11 @@ describe("a Greenhouse board embedded in a page", () => {
     }
   });
 });
+
+describe("the age of a Greenhouse opening", () => {
+  it("counts from the day it was first published", async () => {
+    payloads["boards-api.greenhouse.io"] = { jobs: [{ title: "Engineer", first_published: "2025-01-10T00:00:00Z", updated_at: "2026-12-22T00:00:00Z" }] };
+    const jobs = await fetchBoard({ provider: "greenhouse", token: "acme", sourceUrl: "s" });
+    expect(jobs[0]!.postedAt).toBe("2025-01-10T00:00:00Z");
+  });
+});

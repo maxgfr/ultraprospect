@@ -24604,7 +24604,7 @@ async function fetchBoard(board) {
         title: text2(j.title) ?? "(untitled)",
         url: text2(j.absolute_url),
         location: text2(j.location?.name),
-        postedAt: text2(j.updated_at),
+        postedAt: text2(j.first_published) ?? text2(j.updated_at),
         via
       }));
     }
