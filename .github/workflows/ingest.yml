@@ -69,9 +69,11 @@ jobs:
 
       - name: Skip when a single country was requested and this is not it
         id: gate
+        env:
+          WANT: ${{ github.event.inputs.country }}
+          COUNTRY: ${{ matrix.country }}
         run: |
-          WANT="${{ github.event.inputs.country }}"
-          if [ -n "$WANT" ] && [ "$WANT" != "${{ matrix.country }}" ]; then
+          if [ -n "$WANT" ] && [ "$WANT" != "$COUNTRY" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
