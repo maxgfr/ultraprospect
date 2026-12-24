@@ -29110,6 +29110,15 @@ function momentsOn(line, order) {
   for (const m of line.matchAll(new RegExp(`(?<![\\d:T.-])${CLOCK}[^\\d\\n]{1,12}(${DAY})`, "gi"))) read2(m[6], m[1], m[2], m[3], m[4] ?? m[5]);
   return out2;
 }
+var OTHER_DEADLINE = /(question|clarif|quer(?:y|ies)|visit|fragen|aclarac|chiariment|initial|original|previous|former|ancienne)[^.;\n]{0,24}$/i;
+var POSTPONED = /(extend|postpon|moved|report[ée]|prolong|prorog|prórrog|aplaz|verlängert|verschoben)/i;
+function deadlinesStated(line, order) {
+  if (POSTPONED.test(line)) return [];
+  const out2 = [];
+  for (const m of line.matchAll(new RegExp(`${DEADLINE_WORDS.source}[^\\p{L}\\d\\n]{0,8}(?:(?:is|est|ist|es|\xE8|le|am|on)\\s+)?(${DAY})`, "giu")))
+    if (!OTHER_DEADLINE.test(line.slice(0, m.index))) out2.push(datesOn(m[2], order));
+  return out2;
+}
 function runTenderCheck(input) {
   const { runDir, tenders, manifest } = input;
   const profile = input.profile ?? profileFromRun(runDir);
@@ -29195,6 +29204,11 @@ function runTenderCheck(input) {
                 `${rel}:${i + 1}`,
                 `a deadline written in words was not compared with the notice's ${t.deadline}. Write it as the notice does.`
               );
+            continue;
+          }
+          const stated = day ? deadlinesStated(line, dateOrderFor(t.country)) : [];
+          if (stated.length && !stated.some((days) => days.includes(day))) {
+            err("deadline-mismatch", `${rel}:${i + 1}`, `states ${stated.flat().join(", ")} as the deadline; the notice publishes ${t.deadline}.`);
             continue;
           }
           const compared = momentsOn(line, dateOrderFor(t.country)).map((at) => ({ ...at, same: t.deadline ? sameMoment(t.deadline, at.day, at) : void 0 }));

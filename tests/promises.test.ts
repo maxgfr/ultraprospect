@@ -409,6 +409,23 @@ describe("the deadline a bid states", () => {
     expect(verdict(line)).toEqual([]);
   });
 
+  it.each([
+    "Submission deadline 2027-01-31 20:00 (clarifications 2027-01-30)",
+    "Date limite : 31/01/2027, visite du site le 30/01/2027",
+    "| Closing date | 2027-02-01 | site visit 2027-01-30 |",
+  ])("is refused when the notice's day is on the line for something else: %s", (line) => {
+    expect(verdict(line)).toEqual(["deadline-mismatch"]);
+  });
+
+  it.each([
+    "Questions deadline 2027-01-15, submission deadline 2027-01-30",
+    "Site visit deadline: 2027-01-15; bids are due on 2027-01-30",
+    "Deadline 2027-01-15, extended to 2027-01-30",
+    "Deadline for questions 2027-01-15; bids due 2027-01-30",
+  ])("is accepted beside the date of something else: %s", (line) => {
+    expect(verdict(line)).toEqual([]);
+  });
+
   it("is not compared by hour when the notice publishes none", () => {
     expect(verdict("Submission deadline: 30/01/2027 at 17:00", { deadline: "2027-01-30+01:00" })).toEqual([]);
   });

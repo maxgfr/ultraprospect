@@ -71,6 +71,19 @@ function momentsOn(line: string, order: DateOrder): { day: string; time: string;
   return out;
 }
 
+/** The words of a line that is not about handing in the bid, or that tells an old date from a new one. */
+const OTHER_DEADLINE = /(question|clarif|quer(?:y|ies)|visit|fragen|aclarac|chiariment|initial|original|previous|former|ancienne)[^.;\n]{0,24}$/i;
+const POSTPONED = /(extend|postpon|moved|report[ée]|prolong|prorog|prórrog|aplaz|verlängert|verschoben)/i;
+
+/** The days a line gives as the deadline itself: the date written right after the word, one list per word. */
+function deadlinesStated(line: string, order: DateOrder): string[][] {
+  if (POSTPONED.test(line)) return [];
+  const out: string[][] = [];
+  for (const m of line.matchAll(new RegExp(`${DEADLINE_WORDS.source}[^\\p{L}\\d\\n]{0,8}(?:(?:is|est|ist|es|è|le|am|on)\\s+)?(${DAY})`, "giu")))
+    if (!OTHER_DEADLINE.test(line.slice(0, m.index))) out.push(datesOn(m[2]!, order));
+  return out;
+}
+
 export function runTenderCheck(input: {
   runDir: string;
   tenders: readonly Tender[];
@@ -178,6 +191,13 @@ export function runTenderCheck(input: {
                 `${rel}:${i + 1}`,
                 `a deadline written in words was not compared with the notice's ${t.deadline}. Write it as the notice does.`,
               );
+            continue;
+          }
+          // "Submission deadline 31/01 (clarifications 30/01)": the notice's day is
+          // on the line, and it is not the day the line gives as the deadline.
+          const stated = day ? deadlinesStated(line, dateOrderFor(t.country)) : [];
+          if (stated.length && !stated.some((days) => days.includes(day!))) {
+            err("deadline-mismatch", `${rel}:${i + 1}`, `states ${stated.flat().join(", ")} as the deadline; the notice publishes ${t.deadline}.`);
             continue;
           }
           const compared = momentsOn(line, dateOrderFor(t.country)).map((at) => ({ ...at, same: t.deadline ? sameMoment(t.deadline, at.day, at) : undefined }));
