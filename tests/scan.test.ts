@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadFixture } from "../src/fixture.js";
+import { loadFixture, recordFixture } from "../src/fixture.js";
 import { runScan, writeScan } from "../src/scan.js";
 import type { GeoTarget, OsmPoi } from "../src/types.js";
 import { rec } from "./factories.js";
@@ -33,6 +33,25 @@ describe("fixture identifier fusion", () => {
       expect(() => loadFixture(dir)).toThrow(new RegExp(file.replace(".", "\\.")));
     }
   });
+  it("leaves out the shop of a withheld establishment on a replay, as the recorded scan did", async () => {
+    const source = loadFixture(fixture);
+    const dir = outDir();
+    const shop: OsmPoi = {
+      id: "n424242",
+      osmType: "node",
+      osmId: 424242,
+      name: "Chez l'opposant",
+      lat: 48.8475,
+      lon: 2.4397,
+      tags: { shop: "bakery", "ref:FR:SIRET": "11111111100011" },
+    };
+    const withheld = [{ connectorId: "fr-sirene", id: "111111111", establishmentId: "11111111100011" }];
+    recordFixture(dir, { osm: [shop], registry: source.registry, withheld }, source.target);
+    const outcome = await runScan(source.target, { fixture: dir });
+    expect(outcome.places.some((p) => p.name === shop.name)).toBe(false);
+    expect(outcome.optedOut.map((p) => p.name)).toContain(shop.name);
+  });
+
   it("explains when coordinate-less register records make scored fusion impossible", async () => {
     const source = loadFixture(fixture);
     const dir = outDir();

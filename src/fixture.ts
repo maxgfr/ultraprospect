@@ -17,6 +17,13 @@ import { isNoWrite, readJsonSafe, writeArtifact } from "./engine.js";
 import type { GeoTarget, LaneCoverage, OsmPoi } from "./types.js";
 import type { RegistryRecord } from "./registry/types.js";
 
+/** An establishment the register keeps back: its identifiers, and nothing about the person. */
+export interface WithheldEstablishment {
+  connectorId: string;
+  id: string;
+  establishmentId: string;
+}
+
 export interface Fixture {
   target: GeoTarget;
   osm: OsmPoi[];
@@ -26,12 +33,16 @@ export interface Fixture {
    * before `lanes.json`, whose replay cannot say whether a lane had failed.
    */
   lanes?: LaneCoverage[];
+  /** Establishments whose owner opposed their publication: a replay has to leave them out too. */
+  withheld?: WithheldEstablishment[];
   /** Which connector recorded the register side. Read off the records themselves. */
   connectorId?: string;
 }
 
 /** The coverage of a recorded sweep: without it a replay reports a lane that failed as complete. */
 const LANES_FILE = "lanes.json";
+/** Written only when there is one. Without it a replay lists the shop of a person who opposed. */
+const WITHHELD_FILE = "withheld.json";
 
 /**
  * Load a recorded sweep.
@@ -57,6 +68,7 @@ export function loadFixture(dir: string): Fixture {
     osm: lane<OsmPoi>("osm.json"),
     registry,
     lanes,
+    withheld: existsSync(join(dir, WITHHELD_FILE)) ? lane<WithheldEstablishment>(WITHHELD_FILE) : undefined,
     connectorId: registry[0]?.connectorId ?? lanes?.find((l) => l.lane === "registry" && l.mode === "sweep")?.connectorId,
   };
 }
@@ -71,7 +83,7 @@ export function loadFixture(dir: string): Fixture {
  */
 export function recordFixture(
   dir: string,
-  outcome: { osm: OsmPoi[]; registry: RegistryRecord[]; manifest?: { lanes: LaneCoverage[] } },
+  outcome: { osm: OsmPoi[]; registry: RegistryRecord[]; withheld?: readonly WithheldEstablishment[]; manifest?: { lanes: LaneCoverage[] } },
   target: GeoTarget,
 ): void {
   // Under `--stdout` the three files are collected, not written, so the
@@ -80,5 +92,6 @@ export function recordFixture(
   writeArtifact(join(dir, "target.json"), JSON.stringify(target, null, 2) + "\n");
   writeArtifact(join(dir, "osm.json"), JSON.stringify(outcome.osm, null, 2) + "\n");
   writeArtifact(join(dir, "registry.json"), JSON.stringify(outcome.registry, null, 2) + "\n");
+  if (outcome.withheld?.length) writeArtifact(join(dir, WITHHELD_FILE), JSON.stringify(outcome.withheld, null, 2) + "\n");
   if (outcome.manifest) writeArtifact(join(dir, LANES_FILE), JSON.stringify(outcome.manifest.lanes, null, 2) + "\n");
 }

@@ -23,7 +23,7 @@ import { recordKey } from "./registry/types.js";
 import type { ConnectorContext, RegistryRecord } from "./registry/types.js";
 import type { GeoTarget, LaneCoverage, MatchCandidate, OsmPoi, Place, RunManifest } from "./types.js";
 import { emptyManifest, licencesFor, writeJson, writePlaces, writeRunManifest } from "./run.js";
-import { loadFixture } from "./fixture.js";
+import { loadFixture, type WithheldEstablishment } from "./fixture.js";
 import { laneGateRefusal, legalFormGateRefusal, parseCategories, sizeGateRefusal } from "./category.js";
 import { naceSection } from "./classification/nace.js";
 import { markDeclaredObjectors, OPTED_OUT_FILE, optOutReasons, splitOptedOut } from "./opt-out.js";
@@ -94,6 +94,8 @@ export interface ScanOutcome {
   manifest: RunManifest;
   osm: OsmPoi[];
   registry: RegistryRecord[];
+  /** Establishments the register withheld: none of them is in `places`. */
+  withheld?: WithheldEstablishment[];
   /** Pairs the matcher scored into the middle band and refused to decide. */
   undecided: MatchCandidate[];
   notes: string[];
@@ -365,7 +367,7 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
   let records: RegistryRecord[] = replay?.registry ?? [];
   let sweepConnectorId = replay?.connectorId;
   // Not in `records`, but a shopfront can declare the number of one.
-  let withheld: { connectorId: string; id: string; establishmentId: string }[] = [];
+  let withheld: WithheldEstablishment[] = replay?.withheld ?? [];
   const bogus = unknownConnectorIds(opts.registryIds);
   if (bogus.length) note(`--registry: no connector is called ${bogus.join(", ")} — run \`doctor\` for the list`);
   for (const { connector, availability } of selection.unavailable) {
@@ -568,7 +570,7 @@ export async function runScan(target: GeoTarget, opts: ScanOptions = {}): Promis
   manifest.truncated = lanes.some((l) => l.truncated);
   manifest.notes = notes;
 
-  return { places, optedOut, manifest, osm: pois, registry: records, undecided, notes };
+  return { places, optedOut, manifest, osm: pois, registry: records, withheld, undecided, notes };
 }
 
 /** Persist a scan outcome, raw lanes included. */

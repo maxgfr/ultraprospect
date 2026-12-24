@@ -23542,6 +23542,7 @@ function lookupCarried(todo, v) {
 import { existsSync as existsSync16, mkdirSync as mkdirSync11 } from "fs";
 import { join as join14 } from "path";
 var LANES_FILE = "lanes.json";
+var WITHHELD_FILE = "withheld.json";
 function loadFixture(dir2) {
   const target = readJsonSafe(join14(dir2, "target.json"));
   if (!target) throw new Error(`${join14(dir2, "target.json")} is missing \u2014 a fixture needs the geocoded target it was recorded for`);
@@ -23560,6 +23561,7 @@ function loadFixture(dir2) {
     osm: lane("osm.json"),
     registry,
     lanes,
+    withheld: existsSync16(join14(dir2, WITHHELD_FILE)) ? lane(WITHHELD_FILE) : void 0,
     connectorId: registry[0]?.connectorId ?? lanes?.find((l) => l.lane === "registry" && l.mode === "sweep")?.connectorId
   };
 }
@@ -23568,6 +23570,7 @@ function recordFixture(dir2, outcome, target) {
   writeArtifact(join14(dir2, "target.json"), JSON.stringify(target, null, 2) + "\n");
   writeArtifact(join14(dir2, "osm.json"), JSON.stringify(outcome.osm, null, 2) + "\n");
   writeArtifact(join14(dir2, "registry.json"), JSON.stringify(outcome.registry, null, 2) + "\n");
+  if (outcome.withheld?.length) writeArtifact(join14(dir2, WITHHELD_FILE), JSON.stringify(outcome.withheld, null, 2) + "\n");
   if (outcome.manifest) writeArtifact(join14(dir2, LANES_FILE), JSON.stringify(outcome.manifest.lanes, null, 2) + "\n");
 }
 
@@ -23837,7 +23840,7 @@ async function runScan(target, opts = {}) {
   }
   let records = replay?.registry ?? [];
   let sweepConnectorId = replay?.connectorId;
-  let withheld = [];
+  let withheld = replay?.withheld ?? [];
   const bogus = unknownConnectorIds(opts.registryIds);
   if (bogus.length) note(`--registry: no connector is called ${bogus.join(", ")} \u2014 run \`doctor\` for the list`);
   for (const { connector, availability } of selection.unavailable) {
@@ -24013,7 +24016,7 @@ async function runScan(target, opts = {}) {
   manifest.licences = licencesFor(lanes);
   manifest.truncated = lanes.some((l) => l.truncated);
   manifest.notes = notes;
-  return { places, optedOut, manifest, osm: pois, registry: records, undecided, notes };
+  return { places, optedOut, manifest, osm: pois, registry: records, withheld, undecided, notes };
 }
 function writeScan(runDir, outcome) {
   writeJson2(runDir, "osm.json", outcome.osm);
