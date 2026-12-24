@@ -24936,8 +24936,9 @@ function isName(raw, opts) {
     if (FURNITURE.has(lower) || BUSINESS_NOUN.has(lower)) return false;
     if (!PARTICLES.has(lower) && t[0] !== t[0].toUpperCase()) return false;
   }
-  const norm2 = (x) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  if (opts.town && norm2(s).includes(norm2(opts.town))) return false;
+  const norm2 = (x) => foldAccents(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const town = norm2(opts.town ?? "");
+  if (town && ` ${norm2(s)} `.includes(` ${town} `)) return false;
   if (opts.companyName) {
     const company = new Set(
       norm2(opts.companyName).split(" ").filter((w) => w.length > 2 && !LEGAL_FORM.test(w))

@@ -30,6 +30,7 @@
 // So the refusals below are the substance of this file, and `check` re-reads
 // every name against the page it was taken from regardless.
 import type { PersonRecord } from "./types.js";
+import { foldAccents } from "./util.js";
 
 /** What one page can contribute, so a staff directory cannot flood a run. */
 const PER_PAGE = 12;
@@ -360,11 +361,14 @@ function isName(raw: string, opts: { companyName?: string; town?: string }): boo
 
   // The town the run is in is not a person, and neither is the company.
   const norm = (x: string) =>
-    x
+    foldAccents(x)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, " ")
       .trim();
-  if (opts.town && norm(s).includes(norm(opts.town))) return false;
+  // Whole words: Bérénice does not live in Nice, and a town whose name folds to
+  // nothing says nothing.
+  const town = norm(opts.town ?? "");
+  if (town && ` ${norm(s)} `.includes(` ${town} `)) return false;
   if (opts.companyName) {
     const company = new Set(
       norm(opts.companyName)

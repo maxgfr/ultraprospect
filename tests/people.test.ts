@@ -145,3 +145,12 @@ describe("extractPeople", () => {
     expect(de(many).length).toBeLessThanOrEqual(12);
   });
 });
+
+describe("a town whose letters are part of a name", () => {
+  it("refuses the town itself, never the person who only shares its letters", () => {
+    const fr = (text: string, town: string) => extractPeople(text, { countryCode: "fr", town }).map((p) => p.value);
+    expect(fr("Gérante : Bérénice Dupont", "Nice")).toEqual(["Bérénice Dupont"]);
+    expect(fr("Gérant : Vieux Nice", "Nice")).toEqual([]);
+    expect(extractPeople("Prezes: Adam Nowak", { countryCode: "pl", town: "Łódź" }).map((p) => p.value)).toEqual(["Adam Nowak"]);
+  });
+});
