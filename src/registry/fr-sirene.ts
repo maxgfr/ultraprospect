@@ -154,6 +154,22 @@ interface PageOutcome {
   error?: string;
 }
 
+/**
+ * The commune codes the register files a city's establishments under.
+ *
+ * Paris, Lyon and Marseille are one commune each for the geocoder and none for
+ * the register, which files every address under its arrondissement. MEASURED on
+ * 2026-12-24: `code_commune=75056` answers 23 legal units, 69123 one and 13055
+ * fourteen, where a single arrondissement of each is above the 10 000 cap. Swept
+ * by the city's own code, Paris came back as a finished list of 23. The city's
+ * code is kept, for the few that are filed under it.
+ */
+export function registerCommunes(codeCommune: string): string[] {
+  const districts: Record<string, [first: number, count: number]> = { "75056": [75101, 20], "69123": [69381, 9], "13055": [13201, 16] };
+  const [first, count] = districts[codeCommune] ?? [0, 0];
+  return [codeCommune, ...Array.from({ length: count }, (_, i) => String(first + i))];
+}
+
 function endpointFor(query: SireneQuery): "search" | "near_point" {
   return query.point && !query.codeCommune?.length && !query.q ? "near_point" : "search";
 }
@@ -778,7 +794,7 @@ export const frSirene: RegistryConnector = {
       {
         // A commune code searches the real boundary; a radius is the fallback
         // when the geocoder gave us a point rather than an administrative area.
-        codeCommune: byCommune && target.codeCommune ? [target.codeCommune] : undefined,
+        codeCommune: byCommune && target.codeCommune ? registerCommunes(target.codeCommune) : undefined,
         point,
         sections: filters.sections,
         activitePrincipale: filters.activityCodes,

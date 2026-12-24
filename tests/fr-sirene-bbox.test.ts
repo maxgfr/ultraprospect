@@ -121,6 +121,20 @@ describe("the two shapes the API does have are left as they were", () => {
     expect(result.coverage.reason).toBeUndefined();
   });
 
+  it("sweeps a city the register files by arrondissement under every one of them", async () => {
+    for (const [city, first, last, count] of [
+      ["75056", "75101", "75120", 21],
+      ["69123", "69381", "69389", 10],
+      ["13055", "13201", "13216", 17],
+    ] as const) {
+      calls.length = 0;
+      await sweep(boxTarget(BOX, { codeCommune: city }));
+      const asked = calls[0]!.searchParams.get("code_commune")!.split(",");
+      expect(asked).toHaveLength(count);
+      expect(asked).toEqual(expect.arrayContaining([city, first, last]));
+    }
+  });
+
   it("sweeps a --radius point search with the radius it was given, untrimmed", async () => {
     establishments = [["11111111100011", 48.86, 2.36]];
     const result = await sweep(boxTarget([48.855, 48.855, 2.35, 2.35], { radiusM: 2000 }));

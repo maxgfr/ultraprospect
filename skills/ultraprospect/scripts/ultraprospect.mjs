@@ -16656,6 +16656,11 @@ var EFFECTIF_BANDS = [
 ];
 var EFFECTIF_LABELS = Object.fromEntries(EFFECTIF_BANDS.map((b) => [b.code, b.label]));
 var EFFECTIF_FLOOR = Object.fromEntries(EFFECTIF_BANDS.map((b) => [b.code, b.floor]));
+function registerCommunes(codeCommune) {
+  const districts = { "75056": [75101, 20], "69123": [69381, 9], "13055": [13201, 16] };
+  const [first, count] = districts[codeCommune] ?? [0, 0];
+  return [codeCommune, ...Array.from({ length: count }, (_, i) => String(first + i))];
+}
 function endpointFor(query) {
   return query.point && !query.codeCommune?.length && !query.q ? "near_point" : "search";
 }
@@ -17100,7 +17105,7 @@ var frSirene = {
       {
         // A commune code searches the real boundary; a radius is the fallback
         // when the geocoder gave us a point rather than an administrative area.
-        codeCommune: byCommune && target.codeCommune ? [target.codeCommune] : void 0,
+        codeCommune: byCommune && target.codeCommune ? registerCommunes(target.codeCommune) : void 0,
         point,
         sections: filters.sections,
         activitePrincipale: filters.activityCodes,
