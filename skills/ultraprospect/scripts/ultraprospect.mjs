@@ -32676,10 +32676,12 @@ async function cmdResolve(values, bools) {
       throw new UsageError(`--web-results is not valid JSON: ${e.message}`);
     }
   }
-  if (!webResults?.length && !bools.has("engine-search") && targets.length > 0) {
-    say(`resolve: ${targets.length} place(s) need a website and no search results were supplied.`);
-    say("  This lane is YOUR web search. Without it, only the handful of sites OSM already");
-    say("  tagged can be checked, and the run will look like a territory with no websites.");
+  const siteless = targets.filter((p) => !p.website?.url).length;
+  if (!webResults?.length && !bools.has("engine-search") && siteless > 0) {
+    say(`resolve: ${siteless} of ${targets.length} place(s) have no website on record and no search results were supplied.`);
+    say("  This lane is YOUR web search. Without it, only the sites OSM already tagged can");
+    say("  be checked, and the run will look like a territory with no websites.");
+    if (siteless < targets.length) say(`  To check only the ${targets.length - siteless} site(s) on record, name those places with --only.`);
     say("");
     say(`next: ultraprospect resolve --run ${runDir} --queries        # the queries to run`);
     say(`  then: ultraprospect resolve --run ${runDir} --web-results hits.json`);

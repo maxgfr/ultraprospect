@@ -1014,10 +1014,16 @@ async function cmdResolve(values: Record<string, string>, bools: ReadonlySet<str
   // "992 left without a site", which reads as a territory with no web presence
   // instead of as a search nobody ran. The searching is the agent's half of
   // this lane, and silently skipping it produces a confidently empty run.
-  if (!webResults?.length && !bools.has("engine-search") && targets.length > 0) {
-    say(`resolve: ${targets.length} place(s) need a website and no search results were supplied.`);
-    say("  This lane is YOUR web search. Without it, only the handful of sites OSM already");
-    say("  tagged can be checked, and the run will look like a territory with no websites.");
+  //
+  // Only a place with NO website on record needs that search, though. A selection
+  // made of companies OSM already gave a site to is a complete job without one,
+  // and `enrich` reads nothing until it has been done.
+  const siteless = targets.filter((p) => !p.website?.url).length;
+  if (!webResults?.length && !bools.has("engine-search") && siteless > 0) {
+    say(`resolve: ${siteless} of ${targets.length} place(s) have no website on record and no search results were supplied.`);
+    say("  This lane is YOUR web search. Without it, only the sites OSM already tagged can");
+    say("  be checked, and the run will look like a territory with no websites.");
+    if (siteless < targets.length) say(`  To check only the ${targets.length - siteless} site(s) on record, name those places with --only.`);
     say("");
     say(`next: ultraprospect resolve --run ${runDir} --queries        # the queries to run`);
     say(`  then: ultraprospect resolve --run ${runDir} --web-results hits.json`);

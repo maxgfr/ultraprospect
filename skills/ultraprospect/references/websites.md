@@ -2,7 +2,7 @@
 
 ## Finding (`resolve`)
 
-- It exits 2 without search results, because an empty run would look like a town with no websites. `--engine-search` uses free search engines instead, which are usually blocked. *Blocked* means nothing was searched.
+- It exits 2 without search results when a place has no website on record, because an empty run would look like a town with no websites. With `--only` on places whose site OpenStreetMap already gives, it needs no search: it checks those sites. `--engine-search` uses free search engines instead, which are usually blocked. *Blocked* means nothing was searched.
 - `--skip` spares the searches on rows that are a chain, unnamed, public or vacant, from tags only. The rows stay, listed under `skipped` in `RESOLVE.todo.json`. They were not searched: never report them as having no website.
 - `--limit` takes the first rows, `--only` the ones you name. `--queries-per-place` defaults to 3.
 - Search in the language of the place. The street address finds a shop better than its legal notice does; in Germany, `<name> Impressum` works well.
