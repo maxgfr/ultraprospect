@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.20.12](https://github.com/maxgfr/ultraprospect/compare/v3.20.11...v3.20.12) (2026-12-30)
+
+
+### Bug Fixes
+
+* **resolve:** stop taking a directory entry for the company's own site ([#38](https://github.com/maxgfr/ultraprospect/issues/38)) ([27c45c2](https://github.com/maxgfr/ultraprospect/commit/27c45c2da86d3c8263ca5214ec21a5ddb696b29a))
+
 ## [3.20.11](https://github.com/maxgfr/ultraprospect/compare/v3.20.10...v3.20.11) (2026-12-30)
 
 
