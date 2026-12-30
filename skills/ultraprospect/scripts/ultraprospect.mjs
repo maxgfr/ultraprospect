@@ -25948,6 +25948,30 @@ function nameOnHost(place2, town) {
     }
   };
 }
+function looksLikeAnEntryAbout(place2, url, town) {
+  if (nameOnHost(place2, town)(url)) return false;
+  let path;
+  try {
+    path = decodeURIComponent(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+  const words = new Set(
+    foldAccents(path).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  );
+  return [place2.osm?.name, ...namesOf2(place2)].some((name) => {
+    const distinctive = [...tokenSet(normalizeName(name ?? ""))].filter((t) => t.length >= 4);
+    return distinctive.length > 0 && distinctive.every((t) => words.has(t));
+  });
+}
+async function homeThatAgrees(runDir, place2, url, store, shared, countryCode) {
+  const home = new URL("/", url).href;
+  const robots = await fetchRobots(home, { authorizeUrl: publicUrlAuthorizer() }).catch(() => void 0);
+  if (robots && !isAllowed(robots, home)) return void 0;
+  const fetched = await fetchPage2(runDir, place2.id, home, "home", store);
+  if (!fetched.ok) return void 0;
+  return corroborate(place2, fetched.page.text, fetched.page.title, shared, countryCode).ok ? fetched.page : void 0;
+}
 var MAX_FETCHED_CANDIDATES = 3;
 var MAX_SOCIAL_CANDIDATES = 5;
 function candidateUrlsFor(place2, hits, countryCode, town) {
@@ -26057,6 +26081,7 @@ async function runResolve(runDir, places, store, opts = {}) {
     if (hits.length === 0 && opts.useEngineSearch) {
       hits = await keylessHits(queriesFor(place2, opts.town, opts.countryCode, opts.queriesPerPlace), locale, engineNote);
     }
+    const declared = place2.website?.url;
     const candidates2 = candidateUrlsFor(place2, hits, opts.countryCode, opts.town);
     if (candidates2.length === 0) {
       outcome.unchanged++;
@@ -26116,6 +26141,16 @@ async function runResolve(runDir, places, store, opts = {}) {
             cited.push(notice.record.id);
             check = { ok: true, evidence: fromNotice.evidence.map((e) => e.replace(/ on the page$/, ` on the legal notice ${notice.record.id}`)) };
           }
+        }
+      }
+      const byNumber = check.evidence.some((e) => e.startsWith("registration "));
+      if (check.ok && !byNumber && url !== declared && looksLikeAnEntryAbout(place2, url, opts.town)) {
+        const front = await homeThatAgrees(runDir, place2, page2.record.url, store, shared, opts.countryCode);
+        if (front) {
+          list3.push(front.record);
+          cited.push(front.record.id);
+        } else {
+          check = { ok: false, evidence: [], reason: "a page about the company on a site whose home page does not name it, so probably a directory" };
         }
       }
       outcome.pages.set(place2.id, list3);
