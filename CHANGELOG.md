@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.20.11](https://github.com/maxgfr/ultraprospect/compare/v3.20.10...v3.20.11) (2026-12-30)
+
+
+### Bug Fixes
+
+* **enrich:** keep the registration number tier 1 read when tier 2 runs ([#37](https://github.com/maxgfr/ultraprospect/issues/37)) ([f76500a](https://github.com/maxgfr/ultraprospect/commit/f76500aab2db8fab24449da75d08e8cca003c314))
+
 ## [3.20.10](https://github.com/maxgfr/ultraprospect/compare/v3.20.9...v3.20.10) (2026-12-30)
 
 
