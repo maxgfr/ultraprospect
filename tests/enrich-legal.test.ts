@@ -146,4 +146,21 @@ describe("the registration number on the site", () => {
     await runEnrich("/nowhere", [p], newPageStore(), { tier: 1, countryCode: "gb" });
     expect(p.signals?.legalIdOnSite).toBe("01234567");
   });
+
+  it("survives tier 2, which reads other pages and not the notice", async () => {
+    site = {
+      "/": "Beispiel Software baut Software.",
+      "/impressum": "Impressum. Beispiel Software GmbH, Amtsgericht Hamburg, HRB 12345.",
+      "/karriere": "Karriere bei uns.",
+    };
+    homeLinks = ["/impressum", "/karriere"];
+    const p = company();
+    const store = newPageStore();
+    await runEnrich("/nowhere", [p], store, { tier: 1, countryCode: "de" });
+    const found = p.signals?.legalIdOnSite;
+    expect(found).toContain("12345");
+    await runEnrich("/nowhere", [p], store, { tier: 2, countryCode: "de" });
+    expect(requested).toContain("https://beispiel.example/karriere");
+    expect(p.signals?.legalIdOnSite).toBe(found);
+  });
 });

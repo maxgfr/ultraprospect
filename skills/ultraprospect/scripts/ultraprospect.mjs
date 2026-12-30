@@ -25431,6 +25431,7 @@ async function enrichOne(runDir, place2, store, opts) {
   place2.contacts.people = uniqueBy(place2.contacts.people, (p) => p.value.toLowerCase());
   place2.jobs = jobs;
   place2.pages = [.../* @__PURE__ */ new Set([...place2.pages, ...fetched.map((f) => f.record.id)])];
+  const knownLegalId = place2.signals?.legalIdOnSite;
   place2.signals = buildSignals({
     pages: fetched.map((f) => ({ record: f.record, text: f.text, html: f.html })),
     jobs,
@@ -25443,6 +25444,7 @@ async function enrichOne(runDir, place2, store, opts) {
     termRoles: opts.termRoles,
     countryCode: opts.countryCode
   });
+  place2.signals.legalIdOnSite ??= knownLegalId;
   return { pages: fetched.map((f) => f.record), jobs: jobs.length, reachable: true };
 }
 async function runEnrich(runDir, places, store, opts) {

@@ -360,6 +360,9 @@ async function enrichOne(
   place.contacts.people = uniqueBy(place.contacts.people, (p) => p.value.toLowerCase());
   place.jobs = jobs;
   place.pages = [...new Set([...place.pages, ...fetched.map((f) => f.record.id)])];
+  // Tier 2 reads no legal notice, so a number tier 1 found there is still true and
+  // still cited by a stored page: rebuilding the signals must not lose it.
+  const knownLegalId = place.signals?.legalIdOnSite;
   place.signals = buildSignals({
     pages: fetched.map((f) => ({ record: f.record, text: f.text, html: f.html })),
     jobs,
@@ -372,6 +375,7 @@ async function enrichOne(
     termRoles: opts.termRoles,
     countryCode: opts.countryCode,
   });
+  place.signals.legalIdOnSite ??= knownLegalId;
 
   return { pages: fetched.map((f) => f.record), jobs: jobs.length, reachable: true };
 }
