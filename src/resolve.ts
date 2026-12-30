@@ -730,6 +730,55 @@ function nameOnHost(place: Place, town?: string): (url: string) => boolean {
   };
 }
 
+/**
+ * Whether this URL is an entry ABOUT the company on a host that is not named after it.
+ *
+ * `krankenkasseninfo.de/krankenkassen/city-bkk/…` names City BKK in its path
+ * and somebody else in its domain. Such a page always carries the name, so the
+ * name proves nothing there.
+ */
+function looksLikeAnEntryAbout(place: Place, url: string, town?: string): boolean {
+  if (nameOnHost(place, town)(url)) return false;
+  let path: string;
+  try {
+    path = decodeURIComponent(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+  const words = new Set(
+    foldAccents(path)
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean),
+  );
+  return [place.osm?.name, ...namesOf(place)].some((name) => {
+    const distinctive = [...tokenSet(normalizeName(name ?? ""))].filter((t) => t.length >= 4);
+    return distinctive.length > 0 && distinctive.every((t) => words.has(t));
+  });
+}
+
+/**
+ * The home page of the site an entry sits on, when it also ties the site to the company.
+ *
+ * A group that runs its subsidiary's pages names it at the front door; a
+ * directory does not. One request, and only for a page that looks like an entry.
+ */
+async function homeThatAgrees(
+  runDir: string,
+  place: Place,
+  url: string,
+  store: PageStore,
+  shared: ReadonlySet<string>,
+  countryCode?: string,
+): Promise<FetchedPage | undefined> {
+  const home = new URL("/", url).href;
+  const robots = await fetchRobots(home, { authorizeUrl: publicUrlAuthorizer() }).catch(() => undefined);
+  if (robots && !isAllowed(robots, home)) return undefined;
+  const fetched = await fetchPage(runDir, place.id, home, "home", store);
+  if (!fetched.ok) return undefined;
+  return corroborate(place, fetched.page.text, fetched.page.title, shared, countryCode).ok ? fetched.page : undefined;
+}
+
 /** How many fetchable candidates one place is worth. Each costs a request. */
 const MAX_FETCHED_CANDIDATES = 3;
 
@@ -949,6 +998,8 @@ export async function runResolve(runDir: string, places: Place[], store: PageSto
       hits = await keylessHits(queriesFor(place, opts.town, opts.countryCode, opts.queriesPerPlace), locale, engineNote);
     }
 
+    // Kept before the loop writes to it: a site somebody declared is not a search hit.
+    const declared = place.website?.url;
     const candidates = candidateUrlsFor(place, hits, opts.countryCode, opts.town);
     if (candidates.length === 0) {
       outcome.unchanged++;
@@ -1032,6 +1083,17 @@ export async function runResolve(runDir: string, places: Place[], store: PageSto
             cited.push(notice.record.id);
             check = { ok: true, evidence: fromNotice.evidence.map((e) => e.replace(/ on the page$/, ` on the legal notice ${notice.record.id}`)) };
           }
+        }
+      }
+      // A registration number stays conclusive wherever it is printed.
+      const byNumber = check.evidence.some((e) => e.startsWith("registration "));
+      if (check.ok && !byNumber && url !== declared && looksLikeAnEntryAbout(place, url, opts.town)) {
+        const front = await homeThatAgrees(runDir, place, page.record.url, store, shared, opts.countryCode);
+        if (front) {
+          list.push(front.record);
+          cited.push(front.record.id);
+        } else {
+          check = { ok: false, evidence: [], reason: "a page about the company on a site whose home page does not name it, so probably a directory" };
         }
       }
       outcome.pages.set(place.id, list);
