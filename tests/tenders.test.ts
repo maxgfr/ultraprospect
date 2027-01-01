@@ -123,6 +123,12 @@ describe("TED", () => {
     expect(tedQuery(query({ cpv: ["72"], keywords: ["x"], match: "all" }))).toContain('classification-cpv IN (72000000) AND FT~("x")');
   });
 
+  it("gives each keyword its own full-text test: TED reads an OR inside one as more words to find", () => {
+    const q = tedQuery(query({ cpv: [], keywords: ["intelligence artificielle", "IA générative"] }));
+    expect(q).toContain('(FT~("intelligence artificielle") OR FT~("IA générative"))');
+    expect(tedQuery(query({ cpv: ["72"], keywords: ["a", "b"], match: "all" }))).toContain('classification-cpv IN (72000000) AND (FT~("a") OR FT~("b"))');
+  });
+
   it("asks newest first — TED's default order is oldest first", () => {
     expect(tedQuery(query({ cpv: ["72"] }))).toMatch(/ SORT BY publication-date DESC$/);
   });

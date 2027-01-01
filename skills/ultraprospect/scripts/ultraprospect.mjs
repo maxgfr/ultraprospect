@@ -20981,7 +20981,8 @@ function tedQuery(q) {
   const countries = q.countries.map((c) => ISO3[c]).filter(Boolean);
   if (countries.length) parts.push(`buyer-country IN (${countries.join(" ")})`);
   const cpv = q.cpv.length ? `classification-cpv IN (${[...new Set(q.cpv.map(cpvFull))].join(" ")})` : void 0;
-  const ft = q.keywords.length ? `FT~(${q.keywords.map((k) => `"${k.replace(/"/g, "")}"`).join(" OR ")})` : void 0;
+  const phrases = q.keywords.map((k) => `FT~("${k.replace(/"/g, "")}")`);
+  const ft = phrases.length > 1 ? `(${phrases.join(" OR ")})` : phrases[0];
   if (cpv && ft) parts.push((q.match ?? "any") === "all" ? `${cpv} AND ${ft}` : `(${cpv} OR ${ft})`);
   else if (cpv ?? ft) parts.push(cpv ?? ft);
   const types = [...new Set(q.kinds.flatMap((k) => TYPES_FOR[k] ?? []))];
@@ -21150,10 +21151,11 @@ var euTed = {
         if (t && keepByQuery(t, q)) out2.push(t);
       }
       token = res.data?.iterationNextToken ?? void 0;
-      if (!token || page2.length === 0) break;
+      if (!token || page2.length === 0 || total !== void 0 && read2 >= total) break;
     }
-    const budgetSpent = Boolean(token) && out2.length < q.limit && read2 >= budget;
-    const truncated = budgetSpent || total !== void 0 && total > out2.length && Boolean(token);
+    const unread = Boolean(token) && (total === void 0 || read2 < total);
+    const budgetSpent = unread && out2.length < q.limit && read2 >= budget;
+    const truncated = unread;
     return {
       tenders: out2,
       total,
