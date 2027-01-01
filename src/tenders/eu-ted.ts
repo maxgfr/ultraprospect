@@ -5,7 +5,11 @@
 // - The search endpoint needs NO key. POST an "expert query" and a field list.
 // - `classification-cpv IN (72000000)` is HIERARCHICAL: it returned 72250000
 //   and 72310000 notices. So a CPV prefix is sent as its padded division code.
-// - `FT~(term)` is a full-text match across every language version.
+// - `FT~(term)` is a full-text match across every language version. It takes ONE
+//   phrase: inside it, `"a" OR "b"` is read as more words to find, not as a
+//   choice. Measured on 2027-01-01 over French awards: 68 notices for
+//   "intelligence artificielle", 7 once `OR "IA générative"` was added inside
+//   the brackets, 70 with one FT per phrase. So each keyword gets its own FT.
 // - Contract award notices (`can-*`) carry the winners' own identifiers —
 //   "609801535", "938 703 626 00011" for French buyers: SIREN and SIRET — plus
 //   `duration-period-value-lot` and `contract-conclusion-date`. That is the
@@ -108,7 +112,8 @@ export function tedQuery(q: TenderQuery): string {
   const countries = q.countries.map((c) => ISO3[c]).filter(Boolean);
   if (countries.length) parts.push(`buyer-country IN (${countries.join(" ")})`);
   const cpv = q.cpv.length ? `classification-cpv IN (${[...new Set(q.cpv.map(cpvFull))].join(" ")})` : undefined;
-  const ft = q.keywords.length ? `FT~(${q.keywords.map((k) => `"${k.replace(/"/g, "")}"`).join(" OR ")})` : undefined;
+  const phrases = q.keywords.map((k) => `FT~("${k.replace(/"/g, "")}")`);
+  const ft = phrases.length > 1 ? `(${phrases.join(" OR ")})` : phrases[0];
   if (cpv && ft) parts.push((q.match ?? "any") === "all" ? `${cpv} AND ${ft}` : `(${cpv} OR ${ft})`);
   else if (cpv ?? ft) parts.push((cpv ?? ft)!);
   const types = [...new Set(q.kinds.flatMap((k) => TYPES_FOR[k] ?? []))];
@@ -316,10 +321,13 @@ export const euTed: TenderConnector = {
         if (t && keepByQuery(t, q)) out.push(t);
       }
       token = res.data?.iterationNextToken ?? undefined;
-      if (!token || page.length === 0) break;
+      if (!token || page.length === 0 || (total !== undefined && read >= total)) break;
     }
-    const budgetSpent = Boolean(token) && out.length < q.limit && read >= budget;
-    const truncated = budgetSpent || (total !== undefined && total > out.length && Boolean(token));
+    // TED hands out a token with its last page too, so a token alone does not say
+    // that notices are left: the count of those read does.
+    const unread = Boolean(token) && (total === undefined || read < total);
+    const budgetSpent = unread && out.length < q.limit && read >= budget;
+    const truncated = unread;
     return {
       tenders: out,
       total,

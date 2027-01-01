@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const notice = JSON.parse(readFileSync(join(__dirname, "fixtures", "tenders", "ted-cn.json"), "utf8")).notices[0];
 let calls = 0;
+let total = 250_000;
 
 vi.mock("../src/engine.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/engine.js")>()),
@@ -17,7 +18,11 @@ vi.mock("../src/engine.js", async (importOriginal) => ({
     return {
       ok: true,
       status: 200,
-      data: { totalNoticeCount: 250_000, notices: Array.from({ length: body.limit }, () => notice), iterationNextToken: more ? `t${calls}` : undefined },
+      data: {
+        totalNoticeCount: total,
+        notices: Array.from({ length: Math.min(body.limit, total) }, () => notice),
+        iterationNextToken: more ? `t${calls}` : undefined,
+      },
     };
   },
 }));
@@ -33,5 +38,16 @@ describe("TED paging", () => {
     expect(calls).toBe(10);
     expect(out.truncated).toBe(true);
     expect(out.reason).toMatch(/stopped after reading 50 notice\(s\)/);
+  });
+
+  it("is not truncated once every notice was read, although TED still hands out a token", async () => {
+    calls = 0;
+    total = 3;
+    const out = await euTed.search({ countries: ["fr"], cpv: ["45000000"], keywords: [], kinds: ["call"], limit: 5 });
+    total = 250_000;
+    expect(out.tenders).toHaveLength(0);
+    expect(calls).toBe(1);
+    expect(out.truncated).toBe(false);
+    expect(out.reason).toBeUndefined();
   });
 });
