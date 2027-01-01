@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [3.20.13](https://github.com/maxgfr/ultraprospect/compare/v3.20.12...v3.20.13) (2027-01-01)
+
+
+### Bug Fixes
+
+* **tenders:** give each keyword its own full-text test on TED ([#39](https://github.com/maxgfr/ultraprospect/issues/39)) ([3048f6a](https://github.com/maxgfr/ultraprospect/commit/3048f6a50e07d274c67939282d09f650073317d4))
+
 ## [3.20.12](https://github.com/maxgfr/ultraprospect/compare/v3.20.11...v3.20.12) (2026-12-30)
 
 
